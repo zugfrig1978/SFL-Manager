@@ -1,0 +1,1316 @@
+I want to build a comprehensive Australian Football League (AFL) management simulation called "SFL Manager" from scratch. This is a complete rebuild with all modern features and mobile optimization. This specification contains every detail discussed - no guessing required.
+
+PROJECT ARCHITECTURE
+Technology Stack:
+
+Vanilla HTML5, CSS3, JavaScript (ES6+ modules)
+No external frameworks or dependencies
+Single-page application with modular architecture
+Mobile-responsive design with dual interface system
+File Structure:
+
+/
+├── index.html (main entry point)
+├── css/
+│   └── main.css (complete responsive styling)
+├── js/
+│   ├── core/
+│   │   ├── gameState.js (single authoritative state)
+│   │   ├── router.js (screen management)
+│   │   ├── events.js (game event system)
+│   │   └── store.js (persistent storage with save games)
+│   ├── domain/
+│   │   ├── constants.js (all game rules and configurations)
+│   │   ├── models/
+│   │   │   ├── player.js
+│   │   │   ├── team.js
+│   │   │   └── match.js
+│   │   └── factories.js (data generation)
+│   ├── engine/
+│   │   ├── fixture.js (22-round generation)
+│   │   ├── progression.js (round management)
+│   │   ├── matchEngine.js (unified simulation)
+│   │   ├── ladder.js (AFL-style standings)
+│   │   └── analytics.js (statistics tracking)
+│   └── ui/
+│       ├── calendar.js (FIFA Manager-style calendar)
+│       ├── mobile.js (touch interface handlers)
+│       └── portraits.js (modular portrait system)
+├── assets/
+│   ├── portraits/ (modular facial features)
+│   ├── logos/ (team and league logos)
+│   └── player_portraits/ (generated portraits)
+VISUAL DESIGN SYSTEM
+Color Scheme:
+
+Primary gradient: #1e3c72 to #2a5298 (blue gradient)
+Success: #d4edda (green)
+Warning: #fff3cd (yellow)
+Error: #f8d7da (red)
+Text: #ffffff on gradients, #333333 on light backgrounds
+Typography:
+
+System font stack: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif
+Responsive sizing with rem units
+Dual Interface System:
+
+Desktop: Drag and drop functionality, multi-panel layouts, mouse precision, side-by-side panels
+Mobile: Touch-friendly tap selection, modal interfaces, swipe gestures, large touch targets (44px minimum), single-column layouts, step-by-step processes
+CORE GAME DATA
+League Structure:
+
+12 teams total: 11 predetermined AI teams + 1 user-created team
+44-player squads per team (15 defenders, 15 midfielders, 14 forwards) - CRITICAL
+22-round season: Double round-robin format using circle method
+McIntyre Final 5 playoffs system
+Inaugural Season: 2026 is the first-ever SFL season
+Total players: 528 (44 × 12 teams)
+Predetermined AI Teams (Custom Fictional Teams with Movie Themes):
+
+aiTeams = [
+  { location: 'Amity Island', nickname: 'Sharks', coach: 'Chief Brody', ground: 'Amity Beach', members: 65432, colors: ['#0066cc', '#ffffff'], logo: 'sharks.png', emoji: '🦈' },
+  { location: 'Castle Rock', nickname: 'Inmates', coach: 'Andy Dufresne', ground: 'Shawshank Field', members: 45123, colors: ['#666666', '#ffffff'], logo: 'inmates.png', emoji: '⛓️' },
+  { location: 'Derry', nickname: 'Clowns', coach: 'Georgie Denbrough', ground: 'Float Field', members: 40534, colors: ['#ff0000', '#ffffff'], logo: 'clowns.png', emoji: '🤡' },
+  { location: 'Hill Valley', nickname: 'Scientists', coach: 'Doc Brown', ground: 'Clock Tower Ground', members: 88234, colors: ['#00ff00', '#000000'], logo: 'scientists.png', emoji: '🔬' },
+  { location: 'Hope', nickname: 'Veterans', coach: 'John Rambo', ground: 'First Blood Stadium', members: 67891, colors: ['#008000', '#000000'], logo: 'veterans.png', emoji: '🎖️' },
+  { location: 'Philadelphia', nickname: 'Southpaws', coach: 'Rocky Balboa', ground: 'Steps Stadium', members: 123456, colors: ['#ff6600', '#000000'], logo: 'southpaws.png', emoji: '🥊' },
+  { location: 'Reseda', nickname: 'Senseis', coach: 'Mr. Miyagi', ground: 'Cobra Kai Dojo', members: 84721, colors: ['#ffff00', '#000000'], logo: 'senseis.png', emoji: '🥋' },
+  { location: 'Springwood', nickname: 'Slashers', coach: 'Fred Kreuger', ground: 'Elm St', members: 76439, colors: ['#8b0000', '#000000'], logo: 'slashers.png', emoji: '🔪' },
+  { location: 'Stratton', nickname: 'Brokers', coach: 'Jordan Belfort', ground: 'Wall Street Arena', members: 234567, colors: ['#ffd700', '#000000'], logo: 'brokers.png', emoji: '💰' },
+  { location: 'Tatooine', nickname: 'Lords', coach: 'Obi-Wan Kenobi', ground: 'Twin Suns Stadium', members: 77777, colors: ['#add8e6', '#000000'], logo: 'lords.png', emoji: '⚔️' },
+  { location: 'Winter River', nickname: 'Ghosts', coach: 'Beetlejuice', ground: 'Handbook for the Recently Deceased Field', members: 66666, colors: ['#800080', '#ffffff'], logo: 'ghosts.png', emoji: '👻' }
+]
+User Team Creation System:
+
+userTeamCreation = {
+  teamLocation: {
+    prompt: "Your Team Location:",
+    placeholder: "Enter your team's location",
+    defaultValue: "Darwin",
+    validation: "2-20 characters"
+  },
+  
+  mascotSelection: {
+    type: "dropdown selection", // NOT custom input
+    options: [
+      'Bats', 'Bees', 'Chickens', 'Cobras', 'Cows', 'Diamonds', 'Dragons',
+      'Ducks', 'Farmers', 'Frogs', 'Heart', 'Jets', 'Jokers', 'Kings', 'Magic',
+      'Monkeys', 'Owls', 'Pandas', 'Penguins', 'Pigs', 'Pirates', 'Rabbits', 'Rats',
+      'Robots', 'Rockets', 'Snakes', 'Spiders', 'Tigers', 'Vikings', 'Wizards', 'Zebras'
+    ]
+  },
+  
+  automaticGroundNames: {
+    'Bats': 'Bat Cave', 'Bees': 'Hive Oval', 'Chickens': 'Egg Arena', 'Cobras': 'Pit Park',
+    'Cows': 'Paddock Park', 'Diamonds': 'Gem Stadium', 'Dragons': 'Fire Arena', 'Ducks': 'The Pond',
+    'Farmers': 'Crop Circle', 'Frogs': 'Lily Pad', 'Heart': 'Aorta Arena', 'Jets': 'The Hanger',
+    'Jokers': 'Circus Dome', 'Kings': 'The Castle', 'Magic': 'Houdini Hill', 'Monkeys': 'Jungle Gym',
+    'Owls': 'Wisdom Wood', 'Pandas': 'Bamboo Bowl', 'Penguins': 'Ice Arena', 'Pigs': 'Mud Park',
+    'Pirates': 'East Beach', 'Rabbits': 'The Burrow', 'Rats': 'The Nest', 'Robots': 'The Laboratory',
+    'Rockets': 'The Launch Pad', 'Snakes': 'Serpent Stadium', 'Spiders': 'Web Arena', 'Tigers': 'Tiger Territory',
+    'Vikings': 'Valhalla', 'Wizards': 'Magic Circle', 'Zebras': 'Stripe Field'
+  }
+}
+PLAYER GENERATION SYSTEM
+Physical Attributes by Position (CRITICAL - from original build):
+
+heightRanges = {
+  'Back Pocket': [175, 190],      // Smaller, agile defenders
+  'Full Back': [188, 200],        // Tall, strong key defenders
+  'Half-Back': [180, 195],        // Medium-tall, athletic defenders
+  'Wing': [175, 190],             // Medium height, high endurance
+  'Centre': [178, 192],           // Medium-tall, strong midfielders
+  'Midfield': [175, 190],         // Versatile height range
+  'Ruck': [195, 210],             // Tallest players on field - MUST be tallest
+  'Rover': [170, 185],            // Smaller, highly agile
+  'Ruck-Rover': [175, 195],       // Medium height, versatile
+  'Half-Forward': [180, 195],     // Medium-tall, athletic forwards
+  'Centre Half-Forward': [185, 205], // Tall, strong forward leaders
+  'Forward Pocket': [170, 185],   // Smaller, quick goal sneaks
+  'Full Forward': [185, 205],     // Tall, strong key forwards
+  'Utility': [175, 195]           // Average range for versatility
+}
+weightCalculation = {
+  algorithm: "baseWeight(70) + ((height - 170) * 0.6) + randomVariation(±5kg)",
+  bounds: [65, 120], // Absolute minimum and maximum
+  examples: {
+    "170cm player": "~70kg (base weight)",
+    "180cm player": "~76kg (base + 6kg for height)",
+    "200cm player": "~88kg (base + 18kg for height)",
+    "210cm ruckman": "~94kg (base + 24kg for height)"
+  }
+}
+Complex Name Generation (Exact Rules from Original):
+
+nameGeneration = {
+  firstNames: ['Adam', 'Alexander', 'Andrew', 'Archie', 'Arthur', 'Austin', 'Benjamin', 'Blake', 'Bradley', 'Brandon', 'Brayden', 'Caleb', 'Charlie', 'Christian', 'Christopher', 'Connor', 'Daniel', 'David', 'Dylan', 'Edward', 'Elijah', 'Elliott', 'Ethan', 'Finn', 'Flynn', 'George', 'Harry', 'Hudson', 'Isaac', 'Jack', 'Jackson', 'Jacob', 'James', 'Jasper', 'Jaxon', 'Jay', 'Jayden', 'Joseph', 'Joshua', 'Jude', 'Kaden', 'Leo', 'Liam', 'Lincoln', 'Lucas', 'Luke', 'Mason', 'Matthew', 'Max', 'Michael', 'Nathan', 'Noah', 'Oliver', 'Oscar', 'Owen', 'Patrick', 'Riley', 'Ryan', 'Samuel', 'Sebastian', 'Seth', 'Simon', 'Thomas', 'Toby', 'Tyler', 'William', 'Xavier', 'Zachary'],
+  
+  lastNames: ['Abbott', 'Adams', 'Anderson', 'Archer', 'Ashton', 'Atkins', 'Bailey', 'Baker', 'Barker', 'Barlow', 'Barnes', 'Barrett', 'Bates', 'Bell', 'Bennett', 'Bentley', 'Berry', 'Bishop', 'Black', 'Blair', 'Blake', 'Bond', 'Booth', 'Boyd', 'Bradley', 'Brady', 'Brennan', 'Briggs', 'Brooks', 'Brown', 'Burke', 'Burns', 'Burton', 'Butler', 'Byrne', 'Cameron', 'Campbell', 'Carter', 'Chapman', 'Clark', 'Clarkson', 'Clayton', 'Coleman', 'Collier', 'Collins', 'Connolly', 'Conway', 'Cook', 'Cooper', 'Copeland', 'Cox', 'Craig', 'Crawford', 'Cross', 'Curtis', 'Daniels', 'Davies', 'Davis', 'Dawson', 'Dean', 'Dempsey', 'Dixon', 'Douglas', 'Doyle', 'Drake', 'Duncan', 'Edwards', 'Elliott', 'Ellis', 'Evans', 'Farmer', 'Field', 'Fisher', 'Fletcher', 'Flynn', 'Ford', 'Foster', 'Fox', 'Francis', 'Franklin', 'Fraser', 'Freeman', 'Gardner', 'Garrett', 'Gibson', 'Gill', 'Goodwin', 'Gordon', 'Graham', 'Grant', 'Gray', 'Green', 'Hall', 'Hamilton', 'Harper', 'Harris', 'Harrison', 'Hart', 'Harvey', 'Hayes', 'Higgins', 'Hill', 'Hodgson', 'Holland', 'Holmes', 'Hopkins', 'House', 'Howard', 'Howe', 'Hudson', 'Hughes', 'Hunt', 'Hunter', 'Hurst', 'Irving', 'Jackson', 'James', 'Jenkins', 'Johnson', 'Johnston', 'Jones', 'Jordan', 'Kane', 'Kelly', 'Kennedy', 'Kent', 'Kerr', 'King', 'Knight', 'Lane', 'Lawrence', 'Lawson', 'Lee', 'Lewis', 'Lloyd', 'Lynch', 'Mann', 'Manning', 'Marshall', 'Martin', 'Mason', 'Matthews', 'Maxwell', 'Mccann', 'Mcdonald', 'Mcgrath', 'Mckenzie', 'Mclean', 'Mcleod', 'Mills', 'Mitchell', 'Mooney', 'Moore', 'Moran', 'Morgan', 'Morris', 'Morton', 'Murphy', 'Murray', 'Nash', 'Neal', 'Nelson', 'Newman', 'Nolan', 'Norton', 'Obrien', 'Oconnor', 'Oneill', 'Owen', 'Page', 'Palmer', 'Parker', 'Patel', 'Payne', 'Pearson', 'Perkins', 'Perry', 'Peters', 'Peterson', 'Phillips', 'Pierce', 'Poole', 'Porter', 'Powell', 'Power', 'Price', 'Quinn', 'Ramsey', 'Rankin', 'Ray', 'Reed', 'Reid', 'Reynolds', 'Rice', 'Richards', 'Ridge', 'Riley', 'Roberts', 'Robinson', 'Rogers', 'Rose', 'Ross', 'Rowe', 'Russell', 'Ryan', 'Saunders', 'Scott', 'Shaw', 'Shepherd', 'Simpson', 'Sinclair', 'Smith', 'Spencer', 'Stephens', 'Stevens', 'Stewart', 'Stone', 'Stuart', 'Sullivan', 'Sutton', 'Sweeney', 'Sykes', 'Tanner', 'Taylor', 'Terry', 'Thomas', 'Thompson', 'Townsend', 'Tucker', 'Turner', 'Vale', 'Vaughan', 'Vincent', 'Walker', 'Wallace', 'Walsh', 'Ward', 'Warner', 'Warren', 'Watson', 'Webb', 'Wells', 'West', 'Wheeler', 'White', 'Wilde', 'Williams', 'Wilson', 'Wood', 'Wright', 'Wyatt', 'Young'],
+  
+  strictRules: {
+    maxNameLength: 17,              // CRITICAL: Maximum 17 characters total including space
+    uniqueFullNames: true,          // No duplicate full names in entire game (528 players)
+    uniqueSurnamesPerTeam: true,    // No duplicate surnames within same team (44 players)
+    maxAttempts: 1000,              // Stop trying after 1000 attempts to prevent infinite loops
+    trackingRequired: true          // Must track all used names globally
+  }
+}
+Player Attributes (0-100 scale) by Position:
+
+positionAverages = {
+  'Back Pocket': { pace: 80, defending: 85, marking: 75, kicking: 70, agility: 85 },
+  'Full Back': { marking: 85, defending: 90, pace: 65, kicking: 70, strength: 85 },
+  'Half-Back': { pace: 75, kicking: 80, defending: 75, marking: 70, vision: 75 },
+  'Wing': { pace: 85, kicking: 75, endurance: 85, marking: 65, vision: 80 },
+  'Centre': { pace: 80, kicking: 85, vision: 85, marking: 70, leadership: 80 },
+  'Midfield': { endurance: 85, kicking: 80, vision: 80, pace: 75, contested: 85 },
+  'Ruck': { marking: 90, strength: 90, pace: 55, kicking: 65, contested: 90 },
+  'Rover': { pace: 85, agility: 85, kicking: 80, vision: 80, pressure: 85 },
+  'Ruck-Rover': { pace: 80, marking: 80, kicking: 75, vision: 75, contested: 80 },
+  'Half-Forward': { marking: 80, kicking: 85, pace: 75, goal_accuracy: 80, pressure: 75 },
+  'Centre Half-Forward': { marking: 85, kicking: 80, strength: 80, goal_accuracy: 85, contested: 85 },
+  'Forward Pocket': { pace: 85, agility: 85, goal_accuracy: 85, kicking: 75, pressure: 90 },
+  'Full Forward': { marking: 90, strength: 85, goal_accuracy: 90, kicking: 70, contested: 85 },
+  'Utility': { pace: 75, kicking: 75, marking: 70, defending: 70, versatility: 90 }
+}
+Contract System:
+
+contractSystem = {
+  salaryBands: {
+    rookie: { range: [50000, 100000], years: [1, 2], description: "First-year players, unproven" },
+    developing: { range: [100000, 300000], years: [2, 3], description: "Showing potential, gaining experience" },
+    established: { range: [300000, 600000], years: [3, 4], description: "Proven performers, regular best 22" },
+    star: { range: [600000, 1000000], years: [4, 5], description: "Elite players, match winners" },
+    superstar: { range: [1000000, 1500000], years: [5, 6], description: "League's best, franchise players" }
+  },
+  
+  salaryCap: {
+    total: 13000000,              // $13 million per team
+    minimumPlayerSalary: 50000,   // AFL minimum wage equivalent
+    veteranAllowance: 200000,     // Extra cap space for long-serving players
+    rookieDiscounts: true         // First-year players cost less against cap
+  }
+}
+Captain Selection System:
+
+captainSelection = {
+  criteria: {
+    minimumExperience: 3,         // Must have 3+ seasons
+    minimumLeadership: 75,        // Leadership rating 75+ out of 100
+    regularBest22: true,          // Must be regular starter
+    characterRating: 80           // Strong character attributes
+  },
+  
+  benefits: {
+    matchPerformance: "+5 to all ratings during matches",
+    clutchFactor: "Increased influence during close matches",
+    mediaRole: "Press conferences and interviews",
+    awardVoting: "Vote multiplier for internal club awards"
+  },
+  
+  selectionProcess: {
+    eligiblePlayersList: "Filter by criteria above",
+    displayInfo: "Leadership rating, experience, previous captaincy",
+    userChoice: "Mandatory selection before season starts",
+    viceCaptain: "Also select vice-captain from eligible players"
+  }
+}
+MODULAR PLAYER PORTRAIT SYSTEM
+Complete Asset Library:
+
+portraitAssets = {
+  faceShapes: [
+    'oval_face.png', 'round_face.png', 'square_face.png', 'heart_face.png', 'long_face.png', 'diamond_face.png'
+  ],
+  
+  eyes: [
+    'eyes_blue_round.png', 'eyes_blue_narrow.png', 'eyes_blue_wide.png', 'eyes_blue_deepset.png', 'eyes_blue_closeset.png',
+    'eyes_brown_round.png', 'eyes_brown_narrow.png', 'eyes_brown_wide.png', 'eyes_brown_deepset.png', 'eyes_brown_closeset.png',
+    'eyes_green_round.png', 'eyes_green_narrow.png', 'eyes_green_wide.png', 'eyes_green_deepset.png', 'eyes_green_closeset.png',
+    'eyes_hazel_round.png', 'eyes_hazel_narrow.png', 'eyes_hazel_wide.png', 'eyes_hazel_deepset.png', 'eyes_hazel_closeset.png',
+    'eyes_grey_round.png', 'eyes_grey_narrow.png', 'eyes_grey_wide.png', 'eyes_grey_deepset.png', 'eyes_grey_closeset.png'
+  ],
+  
+  noses: [
+    'nose_straight.png', 'nose_roman.png', 'nose_button.png', 'nose_aquiline.png', 'nose_wide.png', 'nose_narrow.png',
+    'nose_upturned.png', 'nose_downturned.png', 'nose_crooked.png', 'nose_large_straight.png', 'nose_small_button.png',
+    'nose_medium_roman.png', 'nose_broad.png', 'nose_pointed.png', 'nose_flat.png', 'nose_hawk.png'
+  ],
+  
+  mouths: [
+    'mouth_neutral.png', 'mouth_slight_smile.png', 'mouth_serious.png', 'mouth_full_lips.png', 'mouth_thin_lips.png',
+    'mouth_wide.png', 'mouth_small.png', 'mouth_crooked_smile.png', 'mouth_downturned.png', 'mouth_confident.png',
+    'mouth_determined.png', 'mouth_friendly.png', 'mouth_stern.png', 'mouth_relaxed.png'
+  ],
+  
+  ears: [
+    'ears_normal.png', 'ears_large.png', 'ears_small.png', 'ears_protruding.png', 'ears_flat.png', 'ears_pointed.png',
+    'ears_attached_lobes.png', 'ears_detached_lobes.png', 'ears_wide.png', 'ears_narrow.png'
+  ],
+  
+  hairStyles: [
+    'hair_buzzcut_blonde.png', 'hair_buzzcut_brown.png', 'hair_buzzcut_black.png', 'hair_buzzcut_red.png',
+    'hair_crew_cut_blonde.png', 'hair_crew_cut_brown.png', 'hair_crew_cut_black.png', 'hair_crew_cut_red.png',
+    'hair_short_messy_blonde.png', 'hair_short_messy_brown.png', 'hair_short_messy_black.png', 'hair_short_messy_red.png',
+    'hair_medium_side_part_blonde.png', 'hair_medium_side_part_brown.png', 'hair_medium_side_part_black.png', 'hair_medium_side_part_red.png',
+    'hair_medium_waves_blonde.png', 'hair_medium_waves_brown.png', 'hair_medium_waves_black.png', 'hair_medium_waves_red.png',
+    'hair_long_straight_blonde.png', 'hair_long_straight_brown.png', 'hair_long_straight_black.png', 'hair_long_straight_red.png',
+    'hair_receding_brown.png', 'hair_receding_grey.png', 'hair_receding_black.png',
+    'hair_bald_shiny.png', 'hair_bald_stubbly.png'
+  ],
+  
+  facialHair: [
+    'beard_none.png', 'beard_light_stubble.png', 'beard_medium_stubble.png', 'beard_heavy_stubble.png',
+    'beard_full_short_blonde.png', 'beard_full_short_brown.png', 'beard_full_short_black.png', 'beard_full_short_red.png',
+    'beard_goatee_blonde.png', 'beard_goatee_brown.png', 'beard_goatee_black.png', 'beard_goatee_red.png',
+    'mustache_thin_blonde.png', 'mustache_thin_brown.png', 'mustache_thin_black.png', 'mustache_thin_red.png',
+    'mustache_thick_blonde.png', 'mustache_thick_brown.png', 'mustache_thick_black.png', 'mustache_thick_red.png'
+  ],
+  
+  scarsAndMarks: [
+    'scar_none.png', 'scar_forehead_small.png', 'scar_forehead_large.png', 'scar_cheek_left.png', 'scar_cheek_right.png',
+    'scar_chin_small.png', 'scar_chin_large.png', 'scar_eyebrow_left.png', 'scar_eyebrow_right.png',
+    'scar_nose_bridge.png', 'scar_lip_corner.png', 'birthmark_cheek.png', 'birthmark_forehead.png',
+    'freckles_light.png', 'freckles_heavy.png', 'mole_cheek.png', 'mole_chin.png', 'mole_forehead.png'
+  ],
+  
+  skinTones: [
+    'skin_very_light.png', 'skin_light.png', 'skin_medium_light.png', 'skin_medium.png',
+    'skin_medium_dark.png', 'skin_dark.png', 'skin_very_dark.png', 'skin_olive.png', 'skin_tan.png'
+  ]
+}
+portraitGeneration = {
+  uniqueSeedGeneration: "Create seed from playerId for consistent results",
+  ageBasedLogic: {
+    under20: "Mostly clean-shaven or light stubble, trendy hair",
+    age20to25: "Light to medium facial hair, modern styles",
+    over30: "Higher chance of receding/grey hair, full beards possible"
+  },
+  positionBasedLogic: {
+    toughPositions: "Ruck, Full Back, Full Forward - higher scar probability (40%)",
+    mediumContact: "Midfield, Half-Back - moderate scar chance (25%)",
+    lowContact: "Wing, Rover - lower scar chance (15%)"
+  },
+  compositeProcess: "Layer order: faceShape → skinTone → ears → scars → eyes → nose → mouth → facialHair → hair",
+  outputFormat: "128x128px PNG saved as player_[id].png",
+  persistence: "Portrait data stored permanently, never changes for same player"
+}
+SFL SCORING THEORY (PRESERVE EXACTLY FROM ORIGINAL)
+Expected Points Calculation Engine:
+
+scoringEngine = {
+  basePointsPerQuarter: 24,       // Starting point for AFL-style scoring
+  teamStrengthFactor: 0.15,       // Ladder position influences expected score
+  homeAdvantage: 2.5,             // Points boost for playing at home ground
+  accuracyBounds: [35, 70],       // Realistic AFL accuracy percentage range
+  
+  weatherSystem: {
+    clear: { pace: 1.0, accuracy: 1.0, description: "Perfect conditions" },
+    light_rain: { pace: 0.95, accuracy: 0.9, description: "Light shower" },
+    heavy_rain: { pace: 0.8, accuracy: 0.75, description: "Heavy rain, slippery ball" },
+    windy: { pace: 0.9, accuracy: 0.8, description: "Strong winds affecting kicking" }
+  },
+  
+  seasonalWeatherProbabilities: {
+    march: { clear: 60, light_rain: 25, heavy_rain: 10, windy: 5 },
+    april: { clear: 55, light_rain: 30, heavy_rain: 10, windy: 5 },
+    may: { clear: 45, light_rain: 35, heavy_rain: 15, windy: 5 },
+    june: { clear: 40, light_rain: 35, heavy_rain: 20, windy: 5 },
+    july: { clear: 40, light_rain: 35, heavy_rain: 20, windy: 5 },
+    august: { clear: 45, light_rain: 35, heavy_rain: 15, windy: 5 },
+    september: { clear: 50, light_rain: 30, heavy_rain: 15, windy: 5 }
+  },
+  
+  scoreDistributionAlgorithm: {
+    step1: "Calculate Expected Points using team strength + home advantage + weather",
+    step2: "Convert Expected Points to total shots using Poisson distribution",
+    step3: "Split shots into goals/behinds using binomial distribution with accuracy%",
+    step4: "Ensure minimum 15-second gaps between scoring events",
+    step5: "Generate lead-up commentary sequences before all scores"
+  },
+  
+  playerPerformanceModifiers: {
+    skillDifferenceEngine: "Players get 20-40% stat boosts/penalties based on direct opponent matchups",
+    majorAdvantage: "10+ rating difference = 40% boost/penalty",
+    minorAdvantage: "5-9 rating difference = 20% boost/penalty",
+    evenContest: "0-4 rating difference = no modifier"
+  }
+}
+COMPREHENSIVE COMMENTARY SYSTEM
+Authentic AFL Commentary Team:
+
+Lou Richards: Pre-game insights, old-school AFL wisdom, inaugural season excitement, player observations
+Drew Morphett: Play-by-play calling, technical analysis, historic moment recognition, match progression
+Commentary Requirements:
+
+commentarySystem = {
+  minimumEventsPerQuarter: 50,    // Dense, realistic commentary
+  
+  eventTypes: {
+    marks: "Contested marks, intercept marks, pack marks",
+    disposals: "Kicks, handballs, possession chains",
+    tackles: "Tackle attempts, successful tackles, gang tackles",
+    contests: "Ball-ups, throw-ins, ruck contests",
+    ruckWork: "Hitouts, ruck contests, tap work",
+    pressure: "Pressure acts, harassing, defensive intensity",
+    turnovers: "Fumbles, intercepts, skill errors"
+  },
+  
+  fieldPositions: [
+    "goal square", "behind post", "pocket", "forward 50", "wing", "centre square",
+    "half-back", "back 50", "boundary line", "centre wing", "forward line", "defensive end"
+  ],
+  
+  scoringSequences: {
+    minimumGapBetweenGoals: 90,   // Seconds between major scoring events
+    leadUpSequences: "Multi-play narratives building to scores",
+    setShots: "Distance-specific commentary for marks before goals",
+    generalPlay: "45+ goal commentary variations with field positions"
+  },
+  
+  inauguralSeasonContext: {
+    louRichardsSpecial: [
+      "G'day everyone, Lou Richards here for this historic first season of the SFL!",
+      "In all my years of footy, I've never seen the birth of a whole new league!",
+      "These boys are writing the first chapter of SFL history!",
+      "Every goal today goes into the inaugural season record books!"
+    ],
+    
+    drewMorphettSpecial: [
+      "Welcome to a piece of sporting history - the inaugural SFL season!",
+      "This is unprecedented - we're witnessing the foundation of a new league!",
+      "Every statistic recorded today establishes the SFL benchmark!",
+      "The foundations of SFL legend are being laid right here, right now!"
+    ],
+    
+    recordCalls: [
+      "The first player to achieve [milestone] in SFL history!",
+      "A historic moment - the inaugural [achievement] winner!",
+      "This will be remembered as a foundation moment of the SFL!"
+    ]
+  }
+}
+TACTICAL SYSTEM
+12 Authentic AFL Tactics with Full Details:
+
+tacticalSystem = [
+  {
+    name: "Attacking Flair",
+    description: "Fast-paced, high-scoring approach with emphasis on forward movement",
+    advantages: ["Higher scoring potential", "Exciting gameplay", "Momentum shifts"],
+    risks: ["Defensive vulnerabilities", "Turnover susceptibility"],
+    gameplayEffect: "+15% scoring, -10% defensive strength"
+  },
+  {
+    name: "Defensive Wall",
+    description: "Rock-solid defense with disciplined structure",
+    advantages: ["Lower scores against", "Consistent performance", "Pressure resistance"],
+    risks: ["Limited scoring", "Slow starts", "Boring spectacle"],
+    gameplayEffect: "+20% defensive strength, -10% scoring"
+  },
+  {
+    name: "Balanced Game Plan",
+    description: "Well-rounded approach balancing attack and defense",
+    advantages: ["Adaptable", "Consistent", "Lower risk"],
+    risks: ["Not specialized", "Potentially predictable"],
+    gameplayEffect: "No bonuses or penalties, steady performance"
+  },
+  {
+    name: "High Tempo",
+    description: "Relentless pace and pressure to overwhelm opponents",
+    advantages: ["Opponent fatigue", "Momentum control", "Exciting play"],
+    risks: ["Player burnout", "Late-game fadeout"],
+    gameplayEffect: "+25% first half, -15% fourth quarter"
+  },
+  {
+    name: "Possession Football",
+    description: "Patient build-up with emphasis on ball retention",
+    advantages: ["Ball control", "Reduced turnovers", "Territory advantage"],
+    risks: ["Slow scoring", "Time pressure", "Impatient supporters"],
+    gameplayEffect: "+10% disposal efficiency, -5% scoring speed"
+  },
+  {
+    name: "Counter Attack",
+    description: "Defensive solidity with rapid transition to attack",
+    advantages: ["Surprise factor", "Defensive strength", "Momentum swings"],
+    risks: ["Limited possession", "Reliant on opportunities"],
+    gameplayEffect: "+15% defensive, +20% fast break scoring"
+  },
+  {
+    name: "Territory Control",
+    description: "Focus on field position and zone management",
+    advantages: ["Field advantage", "Pressure building", "Strategic depth"],
+    risks: ["Predictable", "Weather dependent"],
+    gameplayEffect: "+10% contested marks, +15% in defensive 50"
+  },
+  {
+    name: "Man-on-Man",
+    description: "Direct contested football with physical approach",
+    advantages: ["Contested strength", "Physical dominance", "Pressure application"],
+    risks: ["Fitness demands", "Injury risk", "Skill errors"],
+    gameplayEffect: "+20% contested possession, +5% injury risk"
+  },
+  {
+    name: "Zone Defense",
+    description: "Coordinated team defense with strategic positioning",
+    advantages: ["Team coordination", "Intercept opportunities", "Defensive structure"],
+    risks: ["One-on-one weakness", "Requires discipline"],
+    gameplayEffect: "+25% intercept marks, -10% one-on-one contests"
+  },
+  {
+    name: "Fast Break",
+    description: "Quick transition and direct attacking movement",
+    advantages: ["Speed advantage", "Surprise attacks", "Counter opportunities"],
+    risks: ["Turnover risk", "Fitness dependent"],
+    gameplayEffect: "+30% fast break goals, +10% turnovers"
+  },
+  {
+    name: "Grind It Out",
+    description: "Physical, contested approach focusing on fundamentals",
+    advantages: ["Consistency", "Pressure resistance", "Character building"],
+    risks: ["Limited flair", "Spectacle concerns"],
+    gameplayEffect: "+15% contested marks, -10% spectacular goals"
+  },
+  {
+    name: "All-Out Attack",
+    description: "Maximum offensive commitment with risk-taking approach",
+    advantages: ["High scoring", "Entertainment value", "Comeback potential"],
+    risks: ["Defensive exposure", "High variance", "Blowout risk"],
+    gameplayEffect: "+35% scoring, -25% defensive strength"
+  }
+]
+CALENDAR SYSTEM (FIFA Manager Style)
+Interactive Calendar Interface:
+
+calendarSystem = {
+  views: ["monthly", "weekly", "daily"],
+  navigation: {
+    previousMonth: true,
+    nextMonth: true,
+    jumpToDate: true,
+    todayButton: true
+  },
+  
+  eventTypes: {
+    matches: { color: "#ff4444", icon: "🏈" },
+    training: { color: "#44ff44", icon: "🏃‍♂️" },
+    teamSelection: { color: "#ffaa44", icon: "📋" },
+    awards: { color: "#gold", icon: "🏆" },
+    trades: { color: "#4444ff", icon: "🔄" },
+    draft: { color: "#aa44ff", icon: "👥" },
+    contracts: { color: "#44aaff", icon: "📄" },
+    injuries: { color: "#ff8888", icon: "🏥" },
+    media: { color: "#888888", icon: "📺" }
+  },
+  
+  features: ["Event highlighting", "Click navigation", "Countdown timers", "Notification system", "Multi-season view", "Export function"]
+}
+Complete Off-Season Calendar:
+
+offSeasonCalendar = {
+  postSeasonTimeline: {
+    week1to3: {
+      title: "Season Wrap-up",
+      week1: "Grand Final celebration/recovery, initial season statistics compilation",
+      week2: "Club end-of-season reviews, coaching evaluations",
+      week3: "AWARDS NIGHT - Major SFL Awards Ceremony"
+    },
+    
+    week4to8: {
+      title: "Trade Period",
+      week4: "Trade period opens, initial trade discussions",
+      week5to6: "Active trading period, contract negotiations",
+      week7: "Trade deadline week, final deals",
+      week8: "Trade period closes, post-trade analysis"
+    },
+    
+    week9to12: {
+      title: "Draft Period", 
+      week9: "Draft combine testing for new players",
+      week10: "Club draft order determined (based on ladder position)",
+      week11: "DRAFT NIGHT - Major event with live selection",
+      week12: "Rookie draft and delisted player signings"
+    },
+    
+    week13to20: {
+      title: "Pre-Season",
+      week13to16: "Contract negotiations, re-signings",
+      week17to20: "Pre-season training, practice matches",
+      week21: "Season launch, final squad announcements",
+      week22: "New season begins"
+    }
+  }
+}
+TRADE SYSTEM
+Desktop Interface: Drag and drop players between team rosters
+Mobile Interface: Checkbox selection with trade basket system
+
+tradeSystem = {
+  tradeTypes: ["player_for_player", "player_for_pick", "multi_player", "three_way_trade", "future_considerations"],
+  
+  validation: {
+    salaryCap: true,              // Must fit under cap
+    contractLength: true,         // Contract restrictions
+    playerConsent: true,          // Some players can veto trades
+    medicalCheck: false           // Simplified for game
+  },
+  
+  aiLogic: {
+    teamNeedsAnalysis: true,      // AI identifies each team's weaknesses
+    playerValueCalculation: true,  // Based on age, skill, contract, performance
+    realisticProposals: true,     // AI makes logical trade offers
+    tradeDeadlineRush: true,      // Increased activity near deadline
+    playerPersonalities: true     // Some players prefer certain teams/cities
+  },
+  
+  tradeInterface: {
+    desktop: {
+      dragDropPlayers: "Drag players between team rosters",
+      sideByPanels: "Home team vs away team split screen",
+      realTimeValidation: "Salary cap calculator updates live",
+      multiTeamTrades: "Support for 3-way deals"
+    },
+    
+    mobile: {
+      selectionMode: "Tap players to select with checkboxes",
+      tradeBasket: "Selected players shown in trade summary",
+      stepByStep: "Guided process through modal interfaces",
+      swipeActions: "Swipe players to add/remove from trades"
+    }
+  },
+  
+  tradeNotifications: {
+    incomingOffers: "Alert when other teams make offers",
+    counterProposals: "Negotiate back and forth",
+    tradeRumors: "Media speculation about potential deals",
+    tradeCompleted: "Confirmation and analysis"
+  }
+}
+DRAFT SYSTEM
+Draft Night Experience:
+
+draftSystem = {
+  rounds: 4,                      // 4 rounds, 12 picks each = 48 total players
+  pickOrder: "reverse_ladder",    // Worst team picks first
+  tradablePicks: true,           // Draft picks can be traded
+  
+  prospects: {
+    age: 18,                     // New generation of players
+    skillPotential: "range from role players to future stars",
+    developmentCurves: true,     // Players improve over time
+    hiddenAttributes: true,      // Some skills not immediately visible
+    positionBalance: "Balanced across all 14 positions"
+  },
+  
+  draftInterface: {
+    bigBoard: "Best available players ranked by potential",
+    teamNeeds: "Positional requirements highlighted for each team", 
+    playerComparisons: "Compare prospects side-by-side",
+    mockDrafts: "Preview of likely selections",
+    liveCommentary: "Draft analysis and reactions from Lou Richards",
+    pickTimer: "Time limit for each selection",
+    surprisePicks: "AI makes unexpected selections sometimes"
+  },
+  
+  postDraft: {
+    rookieContracts: "Automatic contract assignment based on draft position",
+    developmentPrograms: "Training programs for young players",
+    squadIntegration: "Fitting rookies into existing team structures",
+    mediaReactions: "Analysis of each team's draft performance"
+  }
+}
+COMPREHENSIVE SAVE GAME SYSTEM
+saveGameSystem = {
+  saveSlots: 5,                   // Multiple careers per user
+  autoSave: "after_each_round",   // Automatic triggers
+  
+  saveData: {
+    gameVersion: "1.0.0",
+    saveDate: "timestamp",
+    currentSeason: 2026,
+    currentRound: 15,
+    currentDay: "Thursday",
+    
+    // Core game data
+    userTeam: "complete user team data",
+    allTeams: "all 12 teams with full rosters",
+    allPlayers: "all 528 players with complete stats",
+    matchHistory: "every simulated match with full details",
+    portraitData: "persistent player portrait information",
+    awards: "all award winners and voting",
+    contracts: "contract details and salary cap usage",
+    injuries: "injury history and current status",
+    suspensions: "suspension records and eligibility",
+    
+    // Season progression
+    ladder: "current standings and statistics",
+    fixture: "complete 22-round fixture with results",
+    calendar: "all calendar events and scheduling",
+    
+    // Settings and preferences
+    userPreferences: "interface settings and options",
+    gameSettings: "difficulty and gameplay options"
+  },
+  
+  features: {
+    saveNaming: "Custom names for different careers",
+    savePreview: "Quick overview of save file contents",
+    saveValidation: "Check for corrupted saves before loading",
+    cloudBackup: "Optional online save storage",
+    compressionEnabled: true,
+    autoSaveFrequency: "configurable timing"
+  },
+  
+  loadGameInterface: {
+    saveFileBrowser: "Visual grid of save slots",
+    saveDetails: "Team, season, round, date saved",
+    loadValidation: "Verify save integrity before loading",
+    backupRestoration: "Recover from auto-backup if main save fails"
+  }
+}
+AWARDS NIGHT CEREMONY (COMPLETE SPECIFICATION)
+Inaugural SFL Awards Night:
+
+awardsNightCeremony = {
+  timing: "3 weeks after Grand Final",
+  venue: "SFL Headquarters - Foundation Ballroom",
+  
+  awardCategories: {
+    majorAwards: {
+      sherrinMedal: {
+        title: "Inaugural SFL Sherrin Medal",
+        description: "Best and fairest player across the league",
+        votingSystem: "3-2-1 votes from each match (Lou Richards and Drew Morphett)",
+        disqualification: "ANY suspension during season = complete disqualification",
+        presentation: "Special inaugural season medal design"
+      },
+      
+      colemMedal: {
+        title: "Inaugural SFL Coleman Medal", 
+        description: "Leading goalkicker of the season",
+        qualification: "Minimum 30 goals kicked",
+        tiebreaker: "Most goals in a single match, then accuracy percentage"
+      },
+      
+      rossFaulkerMedal: {
+        title: "Inaugural SFL Ross Faulker Medal",
+        description: "Best on ground in the Grand Final",
+        votingPanel: "Panel of 5 SFL legends (simulated)",
+        significance: "Named after fictional SFL foundation figure"
+      }
+    },
+    
+    clubAwards: {
+      allSFLTeam: {
+        title: "Inaugural All-SFL Team",
+        description: "Best 22 players across all positions",
+        selection: "Panel selection based on season statistics",
+        positions: "2 rucks, 6 defenders, 8 midfielders, 6 forwards"
+      },
+      
+      clubChampions: {
+        title: "Club Champion Awards",
+        description: "Best player from each of the 12 clubs",
+        criteria: "Combined voting from teammates, coaches, and media",
+        presentation: "One award per club presented"
+      }
+    },
+    
+    specialAwards: {
+      markOfTheYear: {
+        title: "Inaugural SFL Mark of the Year",
+        description: "Most spectacular mark taken during season",
+        selection: "Fan voting on top 10 candidates"
+      },
+      
+      goalOfTheYear: {
+        title: "Inaugural SFL Goal of the Year", 
+        description: "Most spectacular goal kicked during season",
+        selection: "Fan voting on top 10 candidates"
+      },
+      
+      risingStarAward: {
+        title: "Inaugural SFL Rising Star",
+        description: "Best first-year player",
+        qualification: "Maximum 10 career games at start of season",
+        criteria: "Impact, potential, character"
+      },
+      
+      coachOfTheYear: {
+        title: "Inaugural SFL Coach of the Year",
+        description: "Coach who exceeded expectations most",
+        criteria: "Team improvement, tactical innovation, leadership"
+      }
+    }
+  },
+  
+  ceremonyExperience: {
+    redCarpet: "Player arrivals with photo opportunities",
+    dinnerServed: "Three-course meal with networking",
+    entertainment: "Live music and SFL highlight reel",
+    presentations: "Formal award presentations with speeches",
+    mediaInterviews: "Winner interviews and reactions",
+    afterParty: "Celebration continuing late into night"
+  },
+  
+  inauguralSpecialFeatures: {
+    foundationRecognition: "Special recognition of all 528 foundation players",
+    timeCapsule: "2026 Foundation Season time capsule creation",
+    firstEverWinners: "Each award emphasizes 'first-ever' achievement",
+    historicSignificance: "Speeches about creating SFL history",
+    foundationClubs: "Recognition of all 12 foundation clubs"
+  },
+  
+  mediaPresentation: {
+    liveStream: "Awards ceremony broadcast with Lou Richards hosting",
+    highlights: "Season highlight reel during ceremony",
+    interviews: "Winner reactions and acceptance speeches",
+    photography: "Professional photos for SFL archives",
+    pressConference: "Post-ceremony media availability"
+  }
+}
+GAME FLOW AND PROGRESSION
+Weekly Schedule:
+
+weeklySchedule = {
+  monday: {
+    activities: "Injury updates and recovery reports",
+    mediaEvents: "Coach press conferences on team news",
+    training: "Light recovery training session"
+  },
+  
+  tuesday: {
+    activities: "Tribunal nights (if reports from weekend)",
+    training: "Skills and drills training session",
+    events: "Contract negotiation meetings"
+  },
+  
+  wednesday: {
+    activities: "Skills sessions and tactical training",
+    preparation: "Opponent analysis and game planning",
+    events: "Medical assessments and fitness testing"
+  },
+  
+  thursday: {
+    activities: "MANDATORY team selection popup (cannot proceed without)",
+    interface: "AFL field layout with player selection",
+    requirements: "Choose 22 starting players + tactical approach",
+    deadline: "Must be completed before Friday"
+  },
+  
+  friday: {
+    activities: "Rest day and mental preparation",
+    events: "Media day and player interviews",
+    preparation: "Final tactical discussions"
+  },
+  
+  saturday: {
+    activities: "MANDATORY game day popup (cannot proceed without)",
+    experience: "Pre-game build-up, match simulation, live commentary",
+    features: "Real-time scoreboard, player performance tracking",
+    postMatch: "Player ratings, statistics, injury reports"
+  },
+  
+  sunday: {
+    activities: "Round results newspaper + press conference + advance to next week",
+    features: "Professional newspaper layout, round highlights, ladder update",
+    progression: "Automatic advancement to next week after review"
+  }
+}
+Match Day Experience:
+
+matchDayExperience = {
+  thursdayTeamSelection: {
+    interface: "AFL field layout with 22 positions clearly marked",
+    playerCards: "Show form, fitness, statistics, position suitability",
+    tacticalChoice: "Choose from 12 authentic AFL tactics (mandatory)",
+    captainChoice: "Select on-field captain from leadership group",
+    matchPreview: "Opposition analysis, weather forecast, venue information",
+    injuryReport: "Latest injury list and player availability"
+  },
+  
+  saturdayGameDay: {
+    preGameBuildUp: "Team warm-up, crowd atmosphere, weather conditions",
+    startingLineups: "Display both team's selected 22 players",
+    matchSimulation: "Real-time commentary with quarter-by-quarter progression",
+    liveScoreboard: "AFL-style scoring with quarter breakdown",
+    playerTracking: "Live statistics updating during match"
+  },
+  
+  quarterByQuarter: {
+    quarter1: "Game introduction, early form assessment, tactical observations",
+    quarter2: "Momentum shifts, key player performances, tactical adjustments", 
+    quarter3: "Premiership quarter analysis, fitness factors, game-changing moments",
+    quarter4: "Final quarter pressure, clutch performances, match outcome"
+  },
+  
+  quarterBreaks: {
+    statisticalSummary: "Leading players, team statistics, momentum indicators",
+    tacticalAnalysis: "How game plan is working, adjustments needed",
+    injuryUpdates: "Any players affected during the quarter",
+    commentaryHighlights: "Key moments and standout performances"
+  },
+  
+  postMatch: {
+    finalSiren: "Match result with celebration/disappointment",
+    playerRatings: "Individual performance grades (1-10)",
+    matchStatistics: "Complete statistical breakdown for both teams",
+    topPerformers: "Best 5 players from each team",
+    mediaConference: "Post-match interviews and reactions",
+    leagueImpact: "Ladder implications and upcoming fixtures"
+  },
+  
+  sundayReview: {
+    newspaperLayout: "Professional sports newspaper design",
+    roundHighlights: "Best goals, marks, performances across all 6 matches",
+    ladderUpdate: "Current standings with movement indicators",
+    topPerformers: "Round MVP, leading goalkicker, best mark",
+    nextWeekPreview: "Upcoming fixtures and key matchups",
+    pressConference: "User team coach comments and media questions"
+  }
+}
+AWARDS AND STATISTICS SYSTEM
+Major Awards Tracking:
+
+awardsTracking = {
+  sherrinMedal: {
+    votingSystem: "3-2-1 votes from each match (132 matches total)",
+    voters: "Lou Richards and Drew Morphett",
+    disqualificationRule: "ANY suspension during season = complete disqualification",
+    tracking: "Vote accumulation across all 22 rounds",
+    presentation: "Inaugural SFL Sherrin Medal at Awards Night"
+  },
+  
+  colemMedal: {
+    criteria: "Leading goalkicker with minimum 30 goals",
+    tiebreaker: "Most goals in single match, then accuracy percentage",
+    tracking: "Goal totals updated after each match",
+    qualification: "Must play minimum 15 games"
+  },
+  
+  rossFaulkerMedal: {
+    criteria: "Best on ground in Grand Final",
+    votingPanel: "Panel of 5 simulated SFL legends",
+    significance: "Grand Final MVP award"
+  },
+  
+  allSFLTeam: {
+    selection: "Best 22 players across all positions",
+    positions: "2 rucks, 6 defenders, 8 midfielders, 6 forwards",
+    criteria: "Season statistics and performance impact"
+  },
+  
+  clubChampions: {
+    selection: "Best player from each of the 12 clubs",
+    voting: "Combined teammates, coaches, and media voting",
+    ceremony: "Presented at individual club award nights"
+  }
+}
+Suspension Tracking System:
+
+suspensionTracking = {
+  reportChance: 0.1,              // Extremely rare (~1-2 per round across 6 games)
+  
+  suspensionImpact: {
+    sherrinMedal: "ANY suspension = complete disqualification for entire season",
+    colemMedal: "No impact - goals still count",
+    allSFLTeam: "No impact on selection eligibility",
+    clubChampion: "No impact - club decision"
+  },
+  
+  trackingSystem: {
+    playerSuspensions: "Map of all player incidents",
+    incidentRecording: "Round, opponent, charge, matches, status",
+    eligibilityChecking: "Automatic Sherrin Medal disqualification",
+    careerTracking: "Lifetime suspension history per player"
+  }
+}
+Statistics Accumulation:
+
+statisticsSystem = {
+  quarterByQuarter: {
+    liveUpdates: "Scoreboard updates during match simulation",
+    quarterScores: "Individual quarter totals building to final score",
+    progressiveStats: "Running player statistics throughout match",
+    historicalQuarters: "All quarter scores stored for analysis"
+  },
+  
+  playerStatistics: {
+    perMatchStats: "Goals, disposals, marks, tackles, etc.",
+    seasonTotals: "Running cumulative totals across all rounds",
+    careerStatistics: "Multi-season career totals and averages",
+    formTracking: "Last 5 games performance indicators",
+    milestoneTracking: "Career goals, games played, achievements"
+  },
+  
+  teamPerformance: {
+    seasonRecords: "Wins, losses, points for/against accumulating each round",
+    headToHead: "Results against all opponents over time",
+    venuePerformance: "Home/away records building over seasons",
+    streakTracking: "Current winning/losing streaks updating live"
+  },
+  
+  matchDatabase: {
+    everyMatchStored: "Complete records of all simulated matches",
+    historicalDatabase: "All results searchable by date, teams, players",
+    statisticalTrends: "Performance patterns emerging over time",
+    comparativeAnalysis: "Current vs historical performance metrics"
+  }
+}
+INAUGURAL SEASON CONTEXT
+League Foundation History:
+
+inauguralSeasonContext = {
+  leagueHistory: {
+    currentSeason: 2026,
+    isInauguralSeason: true,        // CRITICAL: First season of SFL
+    leagueEstablished: 2026,
+    totalSeasonsPlayed: 0,          // Will become 1 after completion
+    
+    noHistoricalData: {
+      previousSeasons: [],           // Empty for inaugural season
+      leagueRecords: {},            // No existing records
+      clubChampionships: {},        // No previous premierships
+      playerLegends: [],            // No hall of fame yet
+      establishedRivals: false      // No historical rivalries
+    }
+  },
+  
+  specialMessaging: {
+    recordPrefixes: {
+      league: "First-Ever SFL",
+      club: "Club Record (Inaugural Season)",
+      player: "Career Record (Foundation Season)"
+    },
+    
+    achievementCalls: [
+      "New SFL Record!",
+      "First-Ever SFL Achievement!",
+      "Historic Inaugural Season Milestone!",
+      "Foundation Moment in SFL History!"
+    ],
+    
+    awardTitles: {
+      sherrinMedal: "First-Ever SFL Sherrin Medal Winner",
+      clubChampion: "Inaugural Club Champion",
+      premiership: "Inaugural SFL Premiers",
+      colemMedal: "First-Ever SFL Coleman Medal",
+      rossFaulkerMedal: "Inaugural SFL Ross Faulker Medal"
+    }
+  },
+  
+  foundationTracking: {
+    firstGoalKicker: null,          // Track who kicks first SFL goal ever
+    firstMatch: null,               // Record details of very first match
+    firstPremier: null,             // First-ever premier team
+    firstSherrinWinner: null,       // First Sherrin Medal winner
+    foundationPlayers: [],          // All 528 inaugural players
+    foundationCoaches: []           // All 12 inaugural coaches
+  },
+  
+  specialEvents: {
+    seasonLaunch: {
+      date: "April 6, 2026",
+      event: "SFL Inaugural Season Launch",
+      activities: [
+        "League anthem first performance",
+        "Official coin toss for first-ever match",
+        "Inaugural season trophy presentation", 
+        "Foundation club recognition ceremony"
+      ]
+    },
+    
+    midSeason: {
+      date: "June 15, 2026",
+      event: "SFL Heritage Round", 
+      features: [
+        "Foundation club jersey designs",
+        "Historical exhibition matches",
+        "Time capsule ceremony"
+      ]
+    },
+    
+    seasonEnd: {
+      grandfinal: "First-Ever SFL Grand Final",
+      awards: "Inaugural SFL Awards Night",
+      celebration: "Foundation Season Celebration",
+      legacy: "2026 Foundation Season Time Capsule"
+    }
+  }
+}
+LOGO UPLOAD SYSTEM
+Post-Build Completion Prompt:
+
+logoUploadPrompt = {
+  trigger: "After first successful game generation and testing",
+  
+  promptMessage: `
+🎉 SFL Manager is now fully functional! 
+To personalize your league with authentic team logos:
+📁 Please upload your team and league logo files:
+   • 11 AI team logos (sharks.png, inmates.png, clowns.png, scientists.png, veterans.png, southpaws.png, senseis.png, slashers.png, brokers.png, lords.png, ghosts.png)
+   • 32 user mascot logos (bats.png, bees.png, chickens.png, cobras.png, cows.png, diamonds.png, dragons.png, ducks.png, farmers.png, frogs.png, heart.png, jets.png, jokers.png, kings.png, magic.png, monkeys.png, owls.png, pandas.png, penguins.png, pigs.png, pirates.png, rabbits.png, rats.png, robots.png, rockets.png, snakes.png, spiders.png, tigers.png, vikings.png, wizards.png, zebras.png)
+   • SFL league logo (sfl_logo.png)
+📏 Recommended specifications:
+   • Format: PNG with transparent background
+   • Size: 128x128px minimum (will auto-resize)
+   • File naming: lowercase_teamname.png (e.g., "derry_clowns.png")
+🔄 The system will automatically detect and use your uploaded logos,
+   falling back to emoji symbols if files are missing.
+Would you like to upload your logo collection now?
+  `,
+  
+  uploadInterface: {
+    dragDropArea: "Large drop zone for multiple files",
+    filePreview: "Thumbnail preview of uploaded logos",
+    autoMapping: "Automatic team name to filename mapping",
+    validation: "Check file formats and sizes",
+    fallbackSystem: "Emoji backup for missing logos"
+  }
+}
+PLAYER AND TEAM PROFILES
+Comprehensive Player Profiles:
+
+playerProfileSystem = {
+  basicInfo: {
+    fullName: "First Last (generated with 17-char limit)",
+    nickname: "Optional nickname or shortened name",
+    jumperNumber: "1-99 (unique within team)",
+    position: "Primary position from 14 AFL positions",
+    secondaryPositions: "Alternative positions player can fill",
+    age: "Calculated from birthdate, affects performance",
+    height: "cm (position-specific ranges)",
+    weight: "kg (calculated from height + variation)",
+    birthplace: "Australian city/town"
+  },
+  
+  careerStatistics: {
+    gamesPlayed: "Total career games across all seasons",
+    careerGoals: "Total career goals across all seasons",
+    careerDisposals: "Total career disposals across all seasons",
+    careerMarks: "Total career marks across all seasons",
+    debutSeason: "2026 (Inaugural) for all foundation players",
+    clubHistory: "Previous clubs if traded (empty for inaugural season)"
+  },
+  
+  currentSeason: {
+    gamesThisSeason: "Games played in current season",
+    goalsThisSeason: "Goals kicked in current season",
+    averageDisposals: "Per game average this season",
+    formRating: "Last 5 games performance indicator (1-10)",
+    injuryStatus: "Current fitness level and availability"
+  },
+  
+  contractDetails: {
+    currentSalary: "Annual salary amount",
+    contractLength: "Years remaining on current deal",
+    contractValue: "Total remaining contract worth",
+    freeAgentStatus: "When current contract expires",
+    tradeClauses: "Any special contract conditions"
+  },
+  
+  attributes: {
+    pace: "0-100 rating - speed and acceleration",
+    kicking: "0-100 rating - disposal efficiency and distance",
+    marking: "0-100 rating - contested and uncontested marking",
+    tackling: "0-100 rating - defensive pressure and tackles",
+    leadership: "0-100 rating - influence and captaincy potential", 
+    experience: "0-100 rating - games played and decision making",
+    consistency: "0-100 rating - performance reliability",
+    goalAccuracy: "0-100 rating - goal kicking accuracy (forwards only)"
+  },
+  
+  achievements: {
+    clubChampion: "Years won club best and fairest",
+    sherrinVotes: "Career Sherrin Medal votes accumulated",
+    allSFLTeam: "Years selected in All-SFL Team",
+    goalOfTheYear: "Any spectacular goals nominated",
+    markOfTheYear: "Any spectacular marks nominated",
+    suspensions: "Disciplinary record and current eligibility"
+  },
+  
+  portraitData: {
+    portraitPath: "Path to generated 128x128px portrait",
+    portraitComponents: "Stored facial feature combination",
+    generationDate: "When portrait was created",
+    permanent: "Portrait never changes for this player"
+  }
+}
+Comprehensive Team Profiles:
+
+teamProfileSystem = {
+  basicInfo: {
+    fullName: "Location Nickname (e.g., Derry Clowns)",
+    founded: "2026 (Foundation Club)",
+    homeGround: "Stadium name based on team/mascot",
+    capacity: "Ground capacity (varies by team)",
+    membership: "Member count (varies by team)",
+    coach: "Head coach name (movie character themed for AI teams)",
+    captain: "Current captain (selected during setup)",
+    viceCaptain: "Vice captain (selected during setup)"
+  },
+  
+  currentSeason: {
+    wins: "Games won this season",
+    losses: "Games lost this season",
+    percentage: "Points for vs points against percentage",
+    ladderPosition: "Current ranking (1-12)",
+    homeRecord: "Home game results this season",
+    awayRecord: "Away game results this season"
+  },
+  
+  clubHistory: {
+    premierships: "[] (empty - inaugural season)",
+    grandfinals: "[] (empty - inaugural season)",
+    finalsAppearances: "[] (empty - inaugural season)",
+    spoons: "[] (empty - inaugural season)",
+    bestSeason: "2026 (first and only season so far)"
+  },
+  
+  clubRecords: {
+    highestScore: "Biggest team score (inaugural season)",
+    biggestWin: "Largest victory margin (inaugural season)",
+    clubChampions: "Foundation season club champion",
+    sherrinMedalists: "Any Sherrin Medal winners from club",
+    hallOfFame: "[] (empty - too early for legends)"
+  },
+  
+  squadInfo: {
+    totalPlayers: "44 (exact squad size)",
+    averageAge: "Squad average age",
+    averageGames: "Squad experience level",
+    averageHeight: "Squad average height",
+    averageWeight: "Squad average weight",
+    salaryCapUsed: "Percentage of $13M cap used",
+    retirements: "Players retiring this year",
+    draftPicks: "Upcoming draft picks owned"
+  },
+  
+  facilities: {
+    homeGround: "Primary venue with capacity",
+    trainingFacility: "Practice ground and gym facilities",
+    medicalFacility: "Injury treatment and recovery center",
+    administrativeHQ: "Club offices and meeting rooms"
+  }
+}
+MOBILE OPTIMIZATION
+Touch Interface Design:
+
+mobileOptimization = {
+  touchGestures: {
+    tap: "Select items, navigate between screens",
+    doubleTap: "Quick actions, zoom on details",
+    longPress: "Context menus, detailed information popups",
+    swipeLeft: "Next screen/page navigation",
+    swipeRight: "Previous screen/page navigation",
+    swipeUp: "Scroll down, advance to next round",
+    swipeDown: "Scroll up, return to previous round",
+    pinchZoom: "Zoom in/out on team selection field",
+    rotation: "Switch portrait/landscape orientation"
+  },
+  
+  mobileInterfaces: {
+    teamSelection: {
+      desktop: "Drag and drop players onto AFL field positions",
+      mobile: "Tap positions to select from filtered player list modal"
+    },
+    
+    trading: {
+      desktop: "Drag players between team rosters with real-time validation",
+      mobile: "Checkbox selection with trade basket system and step-by-step wizard"
+    },
+    
+    squadManagement: {
+      desktop: "Sortable tables with right-click context menus",
+      mobile: "Swipe actions for player options, collapsible sections for 44 players"
+    },
+    
+    navigation: {
+      desktop: "Tabbed interface with multiple panels visible",
+      mobile: "Bottom tab bar with single-panel focus and hamburger menu"
+    }
+  },
+  
+  responsiveFeatures: {
+    portraitOptimization: "Content stacked vertically for phone screens",
+    landscapeAdaptation: "Horizontal layouts for team selection on tablets",
+    dynamicFontSizing: "Scales with device settings and screen size",
+    simplifiedInterfaces: "Fewer elements per screen on mobile",
+    progressiveDisclosure: "Show details on demand to reduce clutter",
+    safeAreaSupport: "Respects iPhone notch and iPad rounded corners"
+  },
+  
+  touchTargets: {
+    minimumSize: "44px minimum for all interactive elements",
+    generousSpacing: "Adequate spacing between clickable elements",
+    clearFeedback: "Visual feedback for all touch interactions",
+    errorPrevention: "Confirmation dialogs for destructive actions"
+  }
+}
+TECHNICAL REQUIREMENTS
+Performance Specifications:
+
+technicalRequirements = {
+  playerGeneration: {
+    totalPlayers: 528,              // 44 players × 12 teams
+    portraitGeneration: "All portraits generated during initial setup",
+    nameValidation: "Complex uniqueness checking with 1000-attempt limit",
+    physicalAttributes: "Position-specific height/weight ranges"
+  },
+  
+  dataStructures: {
+    efficientLookup: "Fast player/team lookup using Maps and Sets",
+    memoryManagement: "Efficient storage of 528 player objects",
+    persistentStorage: "LocalStorage for save games and portraits",
+    cacheOptimization: "Intelligent caching of frequently accessed data"
+  },
+  
+  compatibility: {
+    modernBrowsers: "Chrome, Firefox, Safari, Edge (last 2 versions)",
+    mobileDevices: "iPhone, iPad, Android phones/tablets",
+    operatingSystems: "iOS 12+, Android 8+, Windows 10+, macOS 10.14+",
+    screenSizes: "320px to 2560px width responsive design"
+  },
+  
+  performance: {
+    loadTime: "Initial load under 3 seconds",
+    matchSimulation: "Real-time commentary without lag",
+    largeDatasets: "Efficient handling of 22-round × 6-match × 4-quarter data",
+    memoryUsage: "Optimized for mobile device memory constraints"
+  },
+  
+  dependencies: {
+    noDependencies: "Pure vanilla JavaScript implementation",
+    noFrameworks: "No React, Vue, Angular, or jQuery required",
+    noExternalAPIs: "Completely self-contained application",
+    offlineCapable: "Fully functional without internet connection"
+  }
+}
+BUILD PROCESS AND VALIDATION
+Step-by-Step Build Process:
+
+buildProcess = {
+  step1: "Initialize core game architecture with modular file structure",
+  step2: "Implement dual interface system with automatic device detection",
+  step3: "Generate all 528 players with realistic attributes and modular portraits",
+  step4: "Create 22-round fixture using circle method algorithm",
+  step5: "Build FIFA Manager-style calendar system with complete off-season cycle",
+  step6: "Implement match simulation with authentic Lou Richards/Drew Morphett commentary",
+  step7: "Add trade and draft systems with AI logic and mobile-friendly interfaces",
+  step8: "Create comprehensive save game system with multiple slots",
+  step9: "Implement Awards Night ceremony with all inaugural season awards",
+  step10: "Test all functionality across desktop and mobile devices",
+  step11: "Validate 44-player squads, name uniqueness, and portrait generation",
+  step12: "Prompt for logo uploads upon successful completion"
+}
+validation = {
+  criticalChecks: {
+    playerCount: "Exactly 44 players per team, 528 total",
+    nameUniqueness: "No duplicate full names, no duplicate surnames per team",
+    heightWeightRanges: "Position-specific physical attributes enforced",
+    inauguralContext: "All messaging reflects first-ever SFL season",
+    portraitGeneration: "All 528 players have unique modular portraits",
+    mobileCompatibility: "Touch interfaces work on iPhone/iPad",
+    saveGameFunctionality: "Multiple save slots with complete data preservation"
+  }
+}
