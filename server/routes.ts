@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertTeamSchema, insertPlayerSchema, insertSeasonSchema, insertFixtureSchema, insertGameStateSchema } from "@shared/schema";
-import { zodResolver } from "@hookform/resolvers/zod";
+// Removed unused import
 // Server-side player generation (simplified version)
 const AFL_POSITIONS = {
   'Back Pocket': { count: 4, heightRange: [175, 190] },
@@ -74,12 +74,27 @@ function generateSquad(teamId: string): any[] {
   return players;
 }
 
+const DEFAULT_USER_ID = 'demo-user-123';
+
+// Helper to get userId with fallback for testing
+function getUserId(req: any): string | null {
+  const userId = req.query.userId || req.headers['x-user-id'] || req.cookies.userId;
+  if (userId) return userId as string;
+  
+  // Fallback to default for testing/development
+  if (process.env.NODE_ENV !== 'production') {
+    return DEFAULT_USER_ID;
+  }
+  
+  return null;
+}
+
 export async function registerRoutes(app: Express): Promise<Server> {
   
   // Team routes
   app.get("/api/teams", async (req, res) => {
     try {
-      const userId = req.query.userId as string;
+      const userId = getUserId(req);
       if (!userId) {
         return res.status(400).json({ message: "User ID required" });
       }
@@ -171,7 +186,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Season routes
   app.get("/api/seasons/active", async (req, res) => {
     try {
-      const userId = req.query.userId as string;
+      const userId = getUserId(req);
       if (!userId) {
         return res.status(400).json({ message: "User ID required" });
       }
@@ -290,7 +305,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Team generation endpoint for creating AI teams and user team with full squad
   app.post("/api/generate-teams", async (req, res) => {
     try {
-      const { userTeam, userId } = req.body;
+      const userId = getUserId(req);
+      if (!userId) {
+        return res.status(400).json({ message: "User ID required" });
+      }
+      const { userTeam } = req.body;
       
       // Create AI teams (predefined teams from spec)
       const aiTeams = [
@@ -337,7 +356,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.status(201).json(createdTeams);
     } catch (error) {
-      res.status(500).json({ message: "Failed to generate teams" });
+      console.error("Team generation error:", error);
+      res.status(500).json({ message: "Failed to generate teams", error: error.message });
     }
   });
 

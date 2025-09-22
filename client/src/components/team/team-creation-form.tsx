@@ -31,6 +31,7 @@ export function TeamCreationForm({ onSubmit, onBack, isLoading }: TeamCreationFo
 
   const form = useForm<TeamCreationForm>({
     resolver: zodResolver(teamCreationSchema),
+    mode: 'onChange', // Enable live validation
     defaultValues: {
       location: 'Darwin',
       nickname: '',
@@ -129,7 +130,7 @@ export function TeamCreationForm({ onSubmit, onBack, isLoading }: TeamCreationFo
                     value={selectedMascot} 
                     onValueChange={(value) => {
                       setSelectedMascot(value);
-                      form.setValue('nickname', value);
+                      form.setValue('nickname', value, { shouldValidate: true, shouldDirty: true });
                       form.clearErrors('nickname');
                     }}
                   >
