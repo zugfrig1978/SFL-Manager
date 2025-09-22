@@ -1,0 +1,346 @@
+import type { Express } from "express";
+import { createServer, type Server } from "http";
+import { storage } from "./storage";
+import { insertTeamSchema, insertPlayerSchema, insertSeasonSchema, insertFixtureSchema, insertGameStateSchema } from "@shared/schema";
+import { zodResolver } from "@hookform/resolvers/zod";
+// Server-side player generation (simplified version)
+const AFL_POSITIONS = {
+  'Back Pocket': { count: 4, heightRange: [175, 190] },
+  'Full Back': { count: 3, heightRange: [188, 200] },
+  'Half-Back': { count: 8, heightRange: [180, 195] },
+  'Wing': { count: 4, heightRange: [175, 190] },
+  'Centre': { count: 3, heightRange: [178, 192] },
+  'Midfield': { count: 4, heightRange: [175, 190] },
+  'Ruck': { count: 2, heightRange: [195, 210] },
+  'Rover': { count: 1, heightRange: [170, 185] },
+  'Ruck-Rover': { count: 1, heightRange: [175, 195] },
+  'Half-Forward': { count: 6, heightRange: [180, 195] },
+  'Centre Half-Forward': { count: 2, heightRange: [185, 205] },
+  'Forward Pocket': { count: 4, heightRange: [170, 185] },
+  'Full Forward': { count: 2, heightRange: [185, 205] }
+} as const;
+
+const FIRST_NAMES = ['James', 'Robert', 'John', 'Michael', 'David', 'William', 'Richard', 'Joseph', 'Thomas', 'Christopher', 'Charles', 'Daniel', 'Matthew', 'Anthony', 'Mark', 'Donald', 'Steven', 'Paul', 'Andrew', 'Kenneth', 'Brad', 'Jake', 'Nick', 'Alex', 'Ryan', 'Tyler', 'Connor', 'Luke', 'Shane', 'Blake'];
+const LAST_NAMES = ['Smith', 'Johnson', 'Williams', 'Brown', 'Jones', 'Garcia', 'Miller', 'Davis', 'Rodriguez', 'Martinez', 'Hernandez', 'Lopez', 'Gonzalez', 'Wilson', 'Anderson', 'Thomas', 'Taylor', 'Moore', 'Jackson', 'Martin', 'Lee', 'Thompson', 'White', 'Harris', 'Clark', 'Lewis', 'Robinson', 'Walker', 'Hall', 'Young'];
+
+function generatePlayer(teamId: string, position: keyof typeof AFL_POSITIONS): any {
+  const positionData = AFL_POSITIONS[position];
+  const firstName = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
+  const lastName = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
+  const age = Math.floor(Math.random() * 17) + 18; // 18-35
+  const [minHeight, maxHeight] = positionData.heightRange;
+  const height = Math.floor(Math.random() * (maxHeight - minHeight + 1)) + minHeight;
+  const weight = 70 + ((height - 170) * 0.6) + (Math.random() - 0.5) * 10; // Realistic weight
+  const baseStat = 60 + Math.random() * 30; // 60-90 base stats
+  const salary = 50000 + Math.random() * 900000; // $50k-$950k
+  
+  return {
+    firstName,
+    lastName,
+    position,
+    height: Math.round(height),
+    weight: Math.max(65, Math.min(120, Math.round(weight))),
+    age,
+    teamId,
+    salary: Math.round(salary),
+    contractYears: Math.floor(Math.random() * 4) + 1, // 1-4 years
+    experience: Math.max(0, age - 18 + Math.floor(Math.random() * 3) - 1),
+    pace: Math.round(baseStat + (Math.random() - 0.5) * 20),
+    defending: Math.round(baseStat + (Math.random() - 0.5) * 20),
+    marking: Math.round(baseStat + (Math.random() - 0.5) * 20),
+    kicking: Math.round(baseStat + (Math.random() - 0.5) * 20),
+    agility: Math.round(baseStat + (Math.random() - 0.5) * 20),
+    strength: Math.round(baseStat + (Math.random() - 0.5) * 20),
+    endurance: Math.round(baseStat + (Math.random() - 0.5) * 20),
+    vision: Math.round(baseStat + (Math.random() - 0.5) * 20),
+    leadership: Math.round(baseStat + (Math.random() - 0.5) * 20),
+    contested: Math.round(baseStat + (Math.random() - 0.5) * 20),
+    pressure: Math.round(baseStat + (Math.random() - 0.5) * 20),
+    goalAccuracy: Math.round(baseStat + (Math.random() - 0.5) * 20),
+    versatility: Math.round(baseStat + (Math.random() - 0.5) * 20),
+    portraitData: null,
+    isCaptain: false,
+    isViceCaptain: false
+  };
+}
+
+function generateSquad(teamId: string): any[] {
+  const players = [];
+  for (const [position, data] of Object.entries(AFL_POSITIONS)) {
+    for (let i = 0; i < data.count; i++) {
+      players.push(generatePlayer(teamId, position as keyof typeof AFL_POSITIONS));
+    }
+  }
+  return players;
+}
+
+export async function registerRoutes(app: Express): Promise<Server> {
+  
+  // Team routes
+  app.get("/api/teams", async (req, res) => {
+    try {
+      const userId = req.query.userId as string;
+      if (!userId) {
+        return res.status(400).json({ message: "User ID required" });
+      }
+      
+      const teams = await storage.getTeamsByUserId(userId);
+      res.json(teams);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch teams" });
+    }
+  });
+
+  app.get("/api/teams/:id", async (req, res) => {
+    try {
+      const team = await storage.getTeamWithPlayers(req.params.id);
+      if (!team) {
+        return res.status(404).json({ message: "Team not found" });
+      }
+      res.json(team);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch team" });
+    }
+  });
+
+  app.post("/api/teams", async (req, res) => {
+    try {
+      const validatedData = insertTeamSchema.parse(req.body);
+      const team = await storage.createTeam(validatedData);
+      res.status(201).json(team);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid team data" });
+    }
+  });
+
+  app.patch("/api/teams/:id", async (req, res) => {
+    try {
+      const team = await storage.updateTeam(req.params.id, req.body);
+      res.json(team);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to update team" });
+    }
+  });
+
+  // Player routes
+  app.get("/api/players", async (req, res) => {
+    try {
+      const teamId = req.query.teamId as string;
+      if (!teamId) {
+        return res.status(400).json({ message: "Team ID required" });
+      }
+      
+      const players = await storage.getPlayersByTeamId(teamId);
+      res.json(players);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch players" });
+    }
+  });
+
+  app.get("/api/players/:id", async (req, res) => {
+    try {
+      const player = await storage.getPlayerWithTeam(req.params.id);
+      if (!player) {
+        return res.status(404).json({ message: "Player not found" });
+      }
+      res.json(player);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch player" });
+    }
+  });
+
+  app.post("/api/players", async (req, res) => {
+    try {
+      const validatedData = insertPlayerSchema.parse(req.body);
+      const player = await storage.createPlayer(validatedData);
+      res.status(201).json(player);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid player data" });
+    }
+  });
+
+  app.patch("/api/players/:id", async (req, res) => {
+    try {
+      const player = await storage.updatePlayer(req.params.id, req.body);
+      res.json(player);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to update player" });
+    }
+  });
+
+  // Season routes
+  app.get("/api/seasons/active", async (req, res) => {
+    try {
+      const userId = req.query.userId as string;
+      if (!userId) {
+        return res.status(400).json({ message: "User ID required" });
+      }
+      
+      const season = await storage.getActiveSeasonByUserId(userId);
+      res.json(season || null);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch active season" });
+    }
+  });
+
+  app.post("/api/seasons", async (req, res) => {
+    try {
+      const validatedData = insertSeasonSchema.parse(req.body);
+      const season = await storage.createSeason(validatedData);
+      res.status(201).json(season);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid season data" });
+    }
+  });
+
+  app.patch("/api/seasons/:id", async (req, res) => {
+    try {
+      const season = await storage.updateSeason(req.params.id, req.body);
+      res.json(season);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to update season" });
+    }
+  });
+
+  // Fixture routes
+  app.get("/api/fixtures", async (req, res) => {
+    try {
+      const seasonId = req.query.seasonId as string;
+      const round = req.query.round ? parseInt(req.query.round as string) : undefined;
+      
+      if (!seasonId) {
+        return res.status(400).json({ message: "Season ID required" });
+      }
+
+      if (round) {
+        const fixtures = await storage.getFixturesByRound(seasonId, round);
+        res.json(fixtures);
+      } else {
+        const fixtures = await storage.getFixturesBySeasonId(seasonId);
+        res.json(fixtures);
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch fixtures" });
+    }
+  });
+
+  app.post("/api/fixtures", async (req, res) => {
+    try {
+      const validatedData = insertFixtureSchema.parse(req.body);
+      const fixture = await storage.createFixture(validatedData);
+      res.status(201).json(fixture);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid fixture data" });
+    }
+  });
+
+  app.patch("/api/fixtures/:id", async (req, res) => {
+    try {
+      const fixture = await storage.updateFixture(req.params.id, req.body);
+      res.json(fixture);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to update fixture" });
+    }
+  });
+
+  // Ladder routes
+  app.get("/api/ladder/:seasonId", async (req, res) => {
+    try {
+      const ladder = await storage.getLadderBySeasonId(req.params.seasonId);
+      res.json(ladder);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch ladder" });
+    }
+  });
+
+  // Game state routes
+  app.get("/api/game-states", async (req, res) => {
+    try {
+      const userId = req.query.userId as string;
+      if (!userId) {
+        return res.status(400).json({ message: "User ID required" });
+      }
+      
+      const gameStates = await storage.getGameStatesByUserId(userId);
+      res.json(gameStates);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch game states" });
+    }
+  });
+
+  app.post("/api/game-states", async (req, res) => {
+    try {
+      const validatedData = insertGameStateSchema.parse(req.body);
+      const gameState = await storage.createGameState(validatedData);
+      res.status(201).json(gameState);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid game state data" });
+    }
+  });
+
+  app.patch("/api/game-states/:id", async (req, res) => {
+    try {
+      const gameState = await storage.updateGameState(req.params.id, req.body);
+      res.json(gameState);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to update game state" });
+    }
+  });
+
+  // Team generation endpoint for creating AI teams and user team with full squad
+  app.post("/api/generate-teams", async (req, res) => {
+    try {
+      const { userTeam, userId } = req.body;
+      
+      // Create AI teams (predefined teams from spec)
+      const aiTeams = [
+        { location: 'Amity Island', nickname: 'Sharks', coach: 'Chief Brody', ground: 'Amity Beach', members: 65432, colors: ['#0066cc', '#ffffff'], logo: 'sharks.png', emoji: '🦈' },
+        { location: 'Castle Rock', nickname: 'Inmates', coach: 'Andy Dufresne', ground: 'Shawshank Field', members: 45123, colors: ['#666666', '#ffffff'], logo: 'inmates.png', emoji: '⛓️' },
+        { location: 'Derry', nickname: 'Clowns', coach: 'Georgie Denbrough', ground: 'Float Field', members: 40534, colors: ['#ff0000', '#ffffff'], logo: 'clowns.png', emoji: '🤡' },
+        { location: 'Hill Valley', nickname: 'Scientists', coach: 'Doc Brown', ground: 'Clock Tower Ground', members: 88234, colors: ['#00ff00', '#000000'], logo: 'scientists.png', emoji: '🔬' },
+        { location: 'Hope', nickname: 'Veterans', coach: 'John Rambo', ground: 'First Blood Stadium', members: 67891, colors: ['#008000', '#000000'], logo: 'veterans.png', emoji: '🎖️' },
+        { location: 'Philadelphia', nickname: 'Southpaws', coach: 'Rocky Balboa', ground: 'Steps Stadium', members: 123456, colors: ['#ff6600', '#000000'], logo: 'southpaws.png', emoji: '🥊' },
+        { location: 'Reseda', nickname: 'Senseis', coach: 'Mr. Miyagi', ground: 'Cobra Kai Dojo', members: 84721, colors: ['#ffff00', '#000000'], logo: 'senseis.png', emoji: '🥋' },
+        { location: 'Springwood', nickname: 'Slashers', coach: 'Fred Kreuger', ground: 'Elm St', members: 76439, colors: ['#8b0000', '#000000'], logo: 'slashers.png', emoji: '🔪' },
+        { location: 'Stratton', nickname: 'Brokers', coach: 'Jordan Belfort', ground: 'Wall Street Arena', members: 234567, colors: ['#ffd700', '#000000'], logo: 'brokers.png', emoji: '💰' },
+        { location: 'Tatooine', nickname: 'Lords', coach: 'Obi-Wan Kenobi', ground: 'Twin Suns Stadium', members: 77777, colors: ['#add8e6', '#000000'], logo: 'lords.png', emoji: '⚔️' },
+        { location: 'Winter River', nickname: 'Ghosts', coach: 'Beetlejuice', ground: 'Handbook for the Recently Deceased Field', members: 66666, colors: ['#800080', '#ffffff'], logo: 'ghosts.png', emoji: '👻' }
+      ];
+
+      const createdTeams = [];
+
+      // Create user team
+      const userTeamData = await storage.createTeam({
+        ...userTeam,
+        isUserTeam: true,
+        userId: userId
+      });
+      createdTeams.push(userTeamData);
+
+      // Create AI teams
+      for (const aiTeam of aiTeams) {
+        const team = await storage.createTeam({
+          ...aiTeam,
+          isUserTeam: false,
+          userId: null
+        });
+        createdTeams.push(team);
+      }
+
+      // Generate players for all teams
+      for (const team of createdTeams) {
+        const players = generateSquad(team.id);
+        for (const player of players) {
+          await storage.createPlayer(player);
+        }
+      }
+
+      res.status(201).json(createdTeams);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to generate teams" });
+    }
+  });
+
+  const httpServer = createServer(app);
+  return httpServer;
+}
