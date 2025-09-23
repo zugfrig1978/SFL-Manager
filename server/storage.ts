@@ -1,6 +1,7 @@
 import { type User, type InsertUser, type Team, type InsertTeam, type Player, type InsertPlayer, type Season, type InsertSeason, type Fixture, type InsertFixture, type LadderPosition, type InsertLadderPosition, type GameState, type InsertGameState, type TeamWithPlayers, type PlayerWithTeam, type FixtureWithTeams, type LadderTeam, users, teams, players, seasons, fixtures, ladderPositions, gameStates } from "@shared/schema";
+import { MatchSimulator, type MatchResult } from "@shared/match-simulator";
 import { db } from "./db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, sql } from "drizzle-orm";
 
 export interface IStorage {
   // User management
@@ -44,6 +45,10 @@ export interface IStorage {
   createLadderPosition(position: InsertLadderPosition): Promise<LadderPosition>;
   updateLadderPosition(seasonId: string, teamId: string, position: Partial<InsertLadderPosition>): Promise<LadderPosition>;
 
+  // Match simulation
+  simulateMatch(fixtureId: string): Promise<FixtureWithTeams>;
+  getNextFixtures(seasonId: string, limit?: number): Promise<FixtureWithTeams[]>;
+  
   // Game state management
   getGameState(id: string): Promise<GameState | undefined>;
   getGameStatesByUserId(userId: string): Promise<GameState[]>;
@@ -264,6 +269,148 @@ export class DatabaseStorage implements IStorage {
 
   async deleteGameState(id: string): Promise<void> {
     await db.delete(gameStates).where(eq(gameStates.id, id));
+  }
+
+  // Match simulation methods
+  async simulateMatch(fixtureId: string): Promise<FixtureWithTeams> {
+    const fixture = await this.getFixtureWithTeams(fixtureId);
+    if (!fixture) {
+      throw new Error(`Fixture ${fixtureId} not found`);
+    }
+
+    if (fixture.isCompleted) {
+      throw new Error(`Fixture ${fixtureId} has already been completed`);
+    }
+
+    // Get players for both teams
+    const homePlayers = await this.getPlayersByTeamId(fixture.homeTeamId);
+    const awayPlayers = await this.getPlayersByTeamId(fixture.awayTeamId);
+
+    // Create and run match simulation
+    const simulator = new MatchSimulator(
+      fixture.homeTeam,
+      fixture.awayTeam,
+      homePlayers,
+      awayPlayers,
+      fixture.weather || 'Clear'
+    );
+
+    const result = simulator.simulate();
+
+    // Update fixture with results
+    const updatedFixture = await this.updateFixture(fixtureId, {
+      homeScore: result.homeTeamStats.totalScore,
+      awayScore: result.awayTeamStats.totalScore,
+      isCompleted: true,
+      completedAt: new Date(),
+      matchData: result as any // Store the full match result as JSON
+    });
+
+    // Update ladder positions
+    await this.updateLadderAfterMatch(fixture.seasonId, fixture.homeTeamId, fixture.awayTeamId, result);
+
+    // Return the updated fixture with teams
+    const completeFixture = await this.getFixtureWithTeams(fixtureId);
+    if (!completeFixture) {
+      throw new Error(`Failed to retrieve updated fixture ${fixtureId}`);
+    }
+
+    return completeFixture;
+  }
+
+  async getNextFixtures(seasonId: string, limit: number = 6): Promise<FixtureWithTeams[]> {
+    // Get the current season to know which round we're on
+    const season = await this.getSeason(seasonId);
+    if (!season) {
+      throw new Error(`Season ${seasonId} not found`);
+    }
+
+    const currentRound = season.currentRound || 1;
+
+    // Get fixtures for the current round that haven't been completed
+    const nextFixtures = await db.select()
+      .from(fixtures)
+      .where(
+        and(
+          eq(fixtures.seasonId, seasonId),
+          eq(fixtures.round, currentRound),
+          eq(fixtures.isCompleted, false)
+        )
+      )
+      .limit(limit);
+
+    // Convert to FixtureWithTeams
+    const fixturesWithTeams: FixtureWithTeams[] = [];
+    for (const fixture of nextFixtures) {
+      const homeTeam = await this.getTeam(fixture.homeTeamId);
+      const awayTeam = await this.getTeam(fixture.awayTeamId);
+      
+      if (homeTeam && awayTeam) {
+        fixturesWithTeams.push({
+          ...fixture,
+          homeTeam,
+          awayTeam
+        });
+      }
+    }
+
+    return fixturesWithTeams;
+  }
+
+  private async updateLadderAfterMatch(seasonId: string, homeTeamId: string, awayTeamId: string, result: MatchResult): Promise<void> {
+    // Get current ladder positions
+    const homePosition = await this.getLadderPosition(seasonId, homeTeamId);
+    const awayPosition = await this.getLadderPosition(seasonId, awayTeamId);
+
+    if (!homePosition || !awayPosition) {
+      throw new Error('Ladder positions not found for teams');
+    }
+
+    // Calculate new statistics
+    const homeStats = this.calculateNewLadderStats(homePosition, result.homeTeamStats.totalScore, result.awayTeamStats.totalScore, result.winner === 'home');
+    const awayStats = this.calculateNewLadderStats(awayPosition, result.awayTeamStats.totalScore, result.homeTeamStats.totalScore, result.winner === 'away');
+
+    // Update ladder positions
+    await this.updateLadderPosition(seasonId, homeTeamId, homeStats);
+    await this.updateLadderPosition(seasonId, awayTeamId, awayStats);
+
+    // Recalculate and update ladder positions (ranking)
+    await this.updateLadderRankings(seasonId);
+  }
+
+  private calculateNewLadderStats(currentPosition: LadderPosition, teamScore: number, oppositionScore: number, won: boolean): Partial<InsertLadderPosition> {
+    const isDraw = teamScore === oppositionScore;
+    
+    return {
+      played: (currentPosition.played || 0) + 1,
+      wins: (currentPosition.wins || 0) + (won ? 1 : 0),
+      losses: (currentPosition.losses || 0) + (!won && !isDraw ? 1 : 0),
+      draws: (currentPosition.draws || 0) + (isDraw ? 1 : 0),
+      pointsFor: (currentPosition.pointsFor || 0) + teamScore,
+      pointsAgainst: (currentPosition.pointsAgainst || 0) + oppositionScore,
+      percentage: (((currentPosition.pointsFor || 0) + teamScore) / Math.max(1, (currentPosition.pointsAgainst || 0) + oppositionScore)) * 100,
+      points: (currentPosition.points || 0) + (won ? 4 : isDraw ? 2 : 0)
+    };
+  }
+
+  private async updateLadderRankings(seasonId: string): Promise<void> {
+    // Get all ladder positions for the season
+    const positions = await db.select()
+      .from(ladderPositions)
+      .where(eq(ladderPositions.seasonId, seasonId));
+
+    // Sort by AFL ladder rules: points, then percentage
+    positions.sort((a, b) => {
+      if ((b.points || 0) !== (a.points || 0)) return (b.points || 0) - (a.points || 0);
+      return (b.percentage || 0) - (a.percentage || 0);
+    });
+
+    // Update positions
+    for (let i = 0; i < positions.length; i++) {
+      await this.updateLadderPosition(seasonId, positions[i].teamId, {
+        position: i + 1
+      });
+    }
   }
 }
 

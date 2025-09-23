@@ -484,6 +484,71 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Match simulation endpoints
+  app.post('/api/simulate-match/:fixtureId', async (req, res) => {
+    try {
+      const { fixtureId } = req.params;
+      
+      const result = await storage.simulateMatch(fixtureId);
+      
+      res.status(200).json({
+        message: "Match simulated successfully",
+        fixture: result,
+        homeScore: result.homeScore || 0,
+        awayScore: result.awayScore || 0,
+        winner: (result.homeScore || 0) > (result.awayScore || 0) ? result.homeTeam.nickname : 
+                (result.awayScore || 0) > (result.homeScore || 0) ? result.awayTeam.nickname : 'Draw'
+      });
+    } catch (error) {
+      console.error("Match simulation error:", error);
+      if (error instanceof Error) {
+        res.status(500).json({ message: "Failed to simulate match", error: error.message });
+      } else {
+        res.status(500).json({ message: "Failed to simulate match" });
+      }
+    }
+  });
+
+  app.get('/api/next-fixtures/:seasonId', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const limit = parseInt(req.query.limit as string) || 6;
+      
+      const fixtures = await storage.getNextFixtures(seasonId, limit);
+      
+      res.status(200).json({
+        fixtures,
+        count: fixtures.length
+      });
+    } catch (error) {
+      console.error("Next fixtures error:", error);
+      if (error instanceof Error) {
+        res.status(500).json({ message: "Failed to get next fixtures", error: error.message });
+      } else {
+        res.status(500).json({ message: "Failed to get next fixtures" });
+      }
+    }
+  });
+
+  app.get('/api/ladder/:seasonId', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      
+      const ladder = await storage.getLadderBySeasonId(seasonId);
+      
+      res.status(200).json({
+        ladder
+      });
+    } catch (error) {
+      console.error("Ladder error:", error);
+      if (error instanceof Error) {
+        res.status(500).json({ message: "Failed to get ladder", error: error.message });
+      } else {
+        res.status(500).json({ message: "Failed to get ladder" });
+      }
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
