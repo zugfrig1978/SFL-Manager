@@ -24,7 +24,7 @@ const navigationItems = [
   { href: '/draft', label: 'Draft', icon: Star },
   { href: '/trades', label: 'Trades', icon: ArrowLeftRight },
   { href: '/awards', label: 'Awards', icon: Award },
-  { href: '/analytics', label: 'Analytics', icon: TrendingUp },
+  { href: '/clubs', label: 'Clubs', icon: Users },
 ];
 
 export function Sidebar() {

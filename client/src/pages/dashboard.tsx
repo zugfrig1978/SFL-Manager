@@ -13,7 +13,14 @@ import {
   TrendingUp, 
   Play, 
   Settings,
-  Menu
+  Menu,
+  Clock,
+  Cloud,
+  Sun,
+  CloudRain,
+  ArrowRight,
+  AlertCircle,
+  ArrowLeftRight
 } from 'lucide-react';
 import { Link } from 'wouter';
 
@@ -23,6 +30,43 @@ const MOCK_USER_ID = 'demo-user-123';
 export default function Dashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { gameState, isLoading } = useGameState(MOCK_USER_ID);
+
+  // Game calendar state
+  const [currentDate] = useState(new Date('2026-03-15')); // Season starts mid-March
+  const [weather] = useState({
+    condition: 'Partly Cloudy',
+    temperature: 18,
+    wind: 'Light',
+    icon: Cloud
+  });
+
+  // Calendar functions
+  const formatGameDate = (date: Date) => {
+    return date.toLocaleDateString('en-AU', { 
+      weekday: 'long', 
+      year: 'numeric', 
+      month: 'long', 
+      day: 'numeric' 
+    });
+  };
+
+  const getSeasonPhase = (round: number) => {
+    if (round <= 0) return 'Pre-Season';
+    if (round <= 22) return 'Home & Away Season';
+    if (round <= 25) return 'Finals Series';
+    return 'Off-Season';
+  };
+
+  const getTradeStatus = (round: number) => {
+    if (round <= 13) return { status: 'Open', color: 'text-green-600', deadline: `Round ${13 - round} remaining` };
+    if (round <= 22) return { status: 'Closed', color: 'text-red-600', deadline: 'Trade period ended' };
+    return { status: 'Open', color: 'text-green-600', deadline: 'Off-season trading' };
+  };
+
+  const advanceDay = () => {
+    // TODO: Implement day advancement logic
+    console.log('Advancing to next day...');
+  };
 
   if (isLoading) {
     return (
@@ -71,6 +115,87 @@ export default function Dashboard() {
         </header>
 
         <div className="p-6 space-y-6">
+          {/* Game Calendar & Weather */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Current Date & Time */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center space-x-2">
+                  <Clock className="w-5 h-5" />
+                  <span>Game Date</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  <div className="text-lg font-bold" data-testid="current-game-date">
+                    {formatGameDate(currentDate)}
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    {getSeasonPhase(gameState.currentRound)}
+                  </div>
+                  <Button 
+                    size="sm" 
+                    className="w-full mt-3"
+                    onClick={advanceDay}
+                    data-testid="button-advance-day"
+                  >
+                    <ArrowRight className="w-4 h-4 mr-2" />
+                    Advance Day
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Weather Conditions */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center space-x-2">
+                  <weather.icon className="w-5 h-5" />
+                  <span>Weather</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  <div className="text-lg font-bold" data-testid="weather-condition">
+                    {weather.condition}
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    {weather.temperature}°C • {weather.wind} winds
+                  </div>
+                  <div className="text-xs text-muted-foreground mt-2">
+                    Conditions affect match gameplay
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Trade Period Status */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center space-x-2">
+                  <ArrowLeftRight className="w-5 h-5" />
+                  <span>Trade Period</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  <div className={`text-lg font-bold ${getTradeStatus(gameState.currentRound).color}`}>
+                    {getTradeStatus(gameState.currentRound).status}
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    {getTradeStatus(gameState.currentRound).deadline}
+                  </div>
+                  {gameState.currentRound <= 13 && (
+                    <div className="flex items-center text-xs text-amber-600">
+                      <AlertCircle className="w-3 h-3 mr-1" />
+                      Deadline approaching
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
           {/* Quick Stats */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <Card data-testid="card-teams">
