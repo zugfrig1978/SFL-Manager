@@ -424,7 +424,27 @@ export type SeasonAwardWithDetails = SeasonAward & {
   award: Award;
   winner?: Player;
   team?: Team;
-};\n\n// Injury and Suspension types\nexport const insertInjurySchema = createInsertSchema(injuries).omit({ id: true, createdAt: true });\nexport type InsertInjury = z.infer<typeof insertInjurySchema>;\nexport type Injury = typeof injuries.$inferSelect;\n\nexport const insertSuspensionSchema = createInsertSchema(suspensions).omit({ id: true, createdAt: true });\nexport type InsertSuspension = z.infer<typeof insertSuspensionSchema>;\nexport type Suspension = typeof suspensions.$inferSelect;\n\nexport type InjuryWithPlayer = Injury & {\n  player: Player;\n};\n\nexport type SuspensionWithPlayer = Suspension & {\n  player: Player;\n};\n\n// Relations\nexport const playerSeasonStatsRelations = relations(playerSeasonStats, ({ one }) => ({
+};
+
+// Injury and Suspension types
+export const insertInjurySchema = createInsertSchema(injuries).omit({ id: true, createdAt: true });
+export type InsertInjury = z.infer<typeof insertInjurySchema>;
+export type Injury = typeof injuries.$inferSelect;
+
+export const insertSuspensionSchema = createInsertSchema(suspensions).omit({ id: true, createdAt: true });
+export type InsertSuspension = z.infer<typeof insertSuspensionSchema>;
+export type Suspension = typeof suspensions.$inferSelect;
+
+export type InjuryWithPlayer = Injury & {
+  player: Player;
+};
+
+export type SuspensionWithPlayer = Suspension & {
+  player: Player;
+};
+
+// Relations
+export const playerSeasonStatsRelations = relations(playerSeasonStats, ({ one }) => ({
   player: one(players, { fields: [playerSeasonStats.playerId], references: [players.id] }),
   season: one(seasons, { fields: [playerSeasonStats.seasonId], references: [seasons.id] }),
 }));
