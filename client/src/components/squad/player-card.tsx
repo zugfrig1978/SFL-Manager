@@ -48,8 +48,8 @@ export function PlayerCard({ player, showDetails = true, compact = false }: Play
         <CardContent className="p-3">
           <div className="flex items-center space-x-3">
             <Avatar className="w-10 h-10">
-              <AvatarFallback>
-                <User className="w-5 h-5" />
+              <AvatarFallback className="text-xs font-medium">
+                {player.firstName[0]}{player.lastName[0]}
               </AvatarFallback>
             </Avatar>
             
@@ -72,37 +72,33 @@ export function PlayerCard({ player, showDetails = true, compact = false }: Play
     );
   }
 
-  const getTopAttributes = (player: Player) => {
-    const attributes = [
-      { name: 'PAC', value: player.pace },
-      { name: 'DEF', value: player.defending },
-      { name: 'MRK', value: player.marking },
-      { name: 'KCK', value: player.kicking },
-      { name: 'AGI', value: player.agility },
-      { name: 'STR', value: player.strength },
-      { name: 'END', value: player.endurance },
-      { name: 'VIS', value: player.vision },
-      { name: 'LDR', value: player.leadership },
-      { name: 'CON', value: player.contested },
-      { name: 'PRE', value: player.pressure },
-      { name: 'GOL', value: player.goalAccuracy },
-      { name: 'VER', value: player.versatility }
-    ];
-    
-    return attributes
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 3);
+  const getAllAttributes = (player: Player) => {
+    return [
+      { name: 'Pace', short: 'PAC', value: player.pace },
+      { name: 'Defending', short: 'DEF', value: player.defending },
+      { name: 'Marking', short: 'MRK', value: player.marking },
+      { name: 'Kicking', short: 'KCK', value: player.kicking },
+      { name: 'Agility', short: 'AGI', value: player.agility },
+      { name: 'Strength', short: 'STR', value: player.strength },
+      { name: 'Endurance', short: 'END', value: player.endurance },
+      { name: 'Vision', short: 'VIS', value: player.vision },
+      { name: 'Leadership', short: 'LDR', value: player.leadership },
+      { name: 'Contested', short: 'CON', value: player.contested },
+      { name: 'Pressure', short: 'PRE', value: player.pressure },
+      { name: 'Goal Accuracy', short: 'GOL', value: player.goalAccuracy },
+      { name: 'Versatility', short: 'VER', value: player.versatility }
+    ].sort((a, b) => b.value - a.value);
   };
 
-  const topAttributes = getTopAttributes(player);
+  const allAttributes = getAllAttributes(player);
 
   return (
     <Card className="hover:shadow-md transition-shadow">
       <CardContent className="p-4">
         <div className="flex items-center space-x-3 mb-3">
           <Avatar className="w-12 h-12">
-            <AvatarFallback>
-              <User className="w-6 h-6" />
+            <AvatarFallback className="text-sm font-medium">
+              {player.firstName[0]}{player.lastName[0]}
             </AvatarFallback>
           </Avatar>
           
@@ -126,14 +122,36 @@ export function PlayerCard({ player, showDetails = true, compact = false }: Play
 
         {showDetails && (
           <>
-            {/* Top Attributes */}
-            <div className="grid grid-cols-3 gap-2 mb-3">
-              {topAttributes.map((attr, index) => (
-                <div key={index} className="text-center">
-                  <div className="font-medium text-sm">{attr.value}</div>
-                  <div className="text-xs text-muted-foreground">{attr.name}</div>
+            {/* All Attributes - Show all instead of just top 3 */}
+            <div className="mb-3">
+              <div className="text-sm font-medium mb-2">Attributes</div>
+              <div className="grid grid-cols-2 gap-1 text-xs">
+                {allAttributes.map((attr: { name: string; short: string; value: number }, index: number) => (
+                  <div key={index} className="flex justify-between py-1">
+                    <span className="text-muted-foreground">{attr.name}</span>
+                    <span className="font-medium">{attr.value}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            
+            {/* Career Stats - All zeros for inaugural season */}
+            <div className="mb-3">
+              <div className="text-sm font-medium mb-2">Career Stats</div>
+              <div className="grid grid-cols-3 gap-3 text-xs text-center">
+                <div>
+                  <div className="font-medium">0</div>
+                  <div className="text-muted-foreground">Games</div>
                 </div>
-              ))}
+                <div>
+                  <div className="font-medium">0</div>
+                  <div className="text-muted-foreground">Goals</div>
+                </div>
+                <div>
+                  <div className="font-medium">0</div>
+                  <div className="text-muted-foreground">Disposals</div>
+                </div>
+              </div>
             </div>
 
             {/* Contract Info */}
@@ -142,11 +160,7 @@ export function PlayerCard({ player, showDetails = true, compact = false }: Play
                 <span>Contract: {player.contractYears} years</span>
                 <span>${(player.salary / 1000).toFixed(0)}k</span>
               </div>
-              {(player.experience || 0) > 0 && (
-                <div className="text-xs text-muted-foreground mt-1">
-                  Experience: {player.experience || 0} seasons
-                </div>
-              )}
+              {/* Experience hidden for inaugural season since all players start with 0 experience */}
             </div>
 
             {/* Captain/Vice-Captain badges */}

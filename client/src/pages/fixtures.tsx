@@ -19,8 +19,14 @@ export default function Fixtures() {
 
   // Fetch fixtures data
   const { data: fixtures = [], isLoading: fixturesLoading } = useQuery({
-    queryKey: ['/api/fixtures', { seasonId: gameState.season?.id }],
+    queryKey: ['/api/fixtures', gameState.season?.id],
+    queryFn: () => fetch(`/api/fixtures?seasonId=${gameState.season?.id}`).then(res => res.json()),
     enabled: !!gameState.season?.id,
+  });
+  
+  // Fetch teams for calendar display
+  const { data: teams = [] } = useQuery({
+    queryKey: ['/api/teams', { userId: MOCK_USER_ID }],
   });
 
   if (isLoading || fixturesLoading) {
@@ -97,6 +103,7 @@ export default function Fixtures() {
               fixtures={Array.isArray(fixtures) ? fixtures : []}
               currentRound={gameState.currentRound}
               userTeamId={gameState.userTeam?.id}
+              teams={Array.isArray(teams) ? teams : []}
             />
           ) : (
             <div className="space-y-6">

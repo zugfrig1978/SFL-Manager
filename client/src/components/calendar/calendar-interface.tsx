@@ -17,17 +17,14 @@ interface CalendarInterfaceProps {
   fixtures: any[];
   currentRound: number;
   userTeamId?: string;
+  teams?: any[];  // Teams data from parent
 }
 
-export function CalendarInterface({ fixtures, currentRound, userTeamId }: CalendarInterfaceProps) {
+export function CalendarInterface({ fixtures, currentRound, userTeamId, teams = [] }: CalendarInterfaceProps) {
   const [currentDate, setCurrentDate] = useState(new Date(2026, 3, 1)); // April 2026 - season starts
   const [viewMode, setViewMode] = useState<'month' | 'week'>('month');
   
-  // Fetch teams for displaying names
-  const MOCK_USER_ID = 'demo-user-123';
-  const { data: teams = [] } = useQuery({
-    queryKey: ['/api/teams', { userId: MOCK_USER_ID }],
-  });
+  // Teams data passed from parent component
   
   const getTeamName = (teamId: string) => {
     const team = (teams as any[]).find(t => t.id === teamId);
@@ -80,12 +77,9 @@ export function CalendarInterface({ fixtures, currentRound, userTeamId }: Calend
 
   const getFixtureForDate = (date: Date) => {
     // Find real fixture for this date
-    if (!Array.isArray(fixtures) || fixtures.length === 0 || !Array.isArray(teams) || teams.length === 0) {
+    if (!Array.isArray(fixtures) || fixtures.length === 0 || !userTeamId) {
       return null;
     }
-    
-    const userTeam = (teams as any[]).find(t => t.isUserTeam);
-    if (!userTeam) return null;
     
     const fixture = fixtures.find((f: any) => {
       if (!f.scheduledDate) return false;
@@ -94,8 +88,8 @@ export function CalendarInterface({ fixtures, currentRound, userTeamId }: Calend
     });
     
     if (fixture) {
-      const isUserTeamHome = fixture.homeTeamId === userTeam.id;
-      const isUserTeamAway = fixture.awayTeamId === userTeam.id;
+      const isUserTeamHome = fixture.homeTeamId === userTeamId;
+      const isUserTeamAway = fixture.awayTeamId === userTeamId;
       
       // Only show fixtures involving the user's team
       if (isUserTeamHome || isUserTeamAway) {
