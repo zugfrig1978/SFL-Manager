@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useGameState } from '@/hooks/use-game-state';
 import { Sidebar } from '@/components/navigation/sidebar';
 import { MobileNav } from '@/components/navigation/mobile-nav';
+import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -99,35 +100,11 @@ export default function Dashboard() {
       <Sidebar />
       
       <main className="flex-1 overflow-y-auto pb-20 lg:pb-0">
-        {/* Header */}
-        <header className="bg-card border-b border-border p-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <button 
-                className="lg:hidden p-2 text-muted-foreground"
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                data-testid="button-menu-toggle"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-              <div>
-                <h2 className="text-2xl font-bold">Dashboard</h2>
-                <p className="text-muted-foreground">Welcome to SFL Manager</p>
-              </div>
-            </div>
-            <div className="flex items-center space-x-4">
-              <div className="text-right hidden md:block">
-                <div className="text-sm text-muted-foreground">Season 2026</div>
-                <div className="text-sm font-medium">
-                  Round {gameState.currentRound} of 22
-                </div>
-              </div>
-              <Button variant="ghost" size="icon" data-testid="button-settings">
-                <Settings className="w-5 h-5" />
-              </Button>
-            </div>
-          </div>
-        </header>
+        <PageHeader 
+          title="Dashboard" 
+          subtitle="Welcome to SFL Manager"
+          onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
+        />
 
         <div className="p-6 space-y-6">
           {/* Game Calendar & Weather */}

@@ -18,9 +18,11 @@ interface CalendarInterfaceProps {
   currentRound: number;
   userTeamId?: string;
   teams?: any[];  // Teams data from parent
+  onSimulateNext?: () => void;  // Simulate next match handler
+  isSimulating?: boolean;  // Loading state for simulate button
 }
 
-export function CalendarInterface({ fixtures, currentRound, userTeamId, teams = [] }: CalendarInterfaceProps) {
+export function CalendarInterface({ fixtures, currentRound, userTeamId, teams = [], onSimulateNext, isSimulating = false }: CalendarInterfaceProps) {
   const [currentDate, setCurrentDate] = useState(new Date(2026, 3, 1)); // April 2026 - season starts
   const [viewMode, setViewMode] = useState<'month' | 'week'>('month');
   
@@ -217,9 +219,18 @@ export function CalendarInterface({ fixtures, currentRound, userTeamId, teams = 
 
           {/* Quick Actions */}
           <div className="flex flex-wrap gap-3 mt-6 pt-6 border-t">
-            <Button className="gradient-primary" data-testid="button-simulate-next">
-              <Play className="w-4 h-4 mr-2" />
-              Simulate Next Match
+            <Button 
+              className="gradient-primary" 
+              data-testid="button-simulate-next"
+              onClick={onSimulateNext}
+              disabled={isSimulating || !onSimulateNext}
+            >
+              {isSimulating ? (
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current mr-2"></div>
+              ) : (
+                <Play className="w-4 h-4 mr-2" />
+              )}
+              {isSimulating ? 'Simulating...' : 'Simulate Next Match'}
             </Button>
             <Button variant="secondary" data-testid="button-team-selection">
               <Users className="w-4 h-4 mr-2" />

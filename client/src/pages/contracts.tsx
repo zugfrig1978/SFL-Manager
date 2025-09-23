@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Sidebar } from '@/components/navigation/sidebar';
 import { MobileNav } from '@/components/navigation/mobile-nav';
+import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -138,32 +139,11 @@ export default function Contracts() {
       <Sidebar />
       
       <main className="flex-1 overflow-y-auto pb-20 lg:pb-0">
-        {/* Header */}
-        <header className="bg-card border-b border-border p-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <button 
-                className="lg:hidden p-2 text-muted-foreground"
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                data-testid="button-menu-toggle"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-              <div>
-                <h2 className="text-2xl font-bold">Contracts</h2>
-                <p className="text-muted-foreground">Salary cap and player contracts</p>
-              </div>
-            </div>
-            <div className="flex items-center space-x-4">
-              <div className="text-right hidden md:block">
-                <div className="text-sm text-muted-foreground">Salary Cap</div>
-                <div className={`text-sm font-medium ${salaryCapUsed > 95 ? 'text-destructive' : 'text-primary'}`}>
-                  ${(totalSalary / 1000000).toFixed(1)}M / ${(SALARY_CAP / 1000000).toFixed(0)}M
-                </div>
-              </div>
-            </div>
-          </div>
-        </header>
+        <PageHeader 
+          title="Contracts" 
+          subtitle="Salary cap and player contracts"
+          onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
+        />
 
         <div className="p-6 space-y-6">
           {/* Salary Cap Overview */}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Sidebar } from '@/components/navigation/sidebar';
 import { MobileNav } from '@/components/navigation/mobile-nav';
+import { PageHeader } from '@/components/shared/page-header';
 import { LadderTable } from '@/components/ladder/ladder-table';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -42,24 +43,11 @@ export default function Ladder() {
       <Sidebar />
       
       <main className="flex-1 overflow-y-auto pb-20 lg:pb-0">
-        {/* Header */}
-        <header className="bg-card border-b border-border p-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <button 
-                className="lg:hidden p-2 text-muted-foreground"
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                data-testid="button-menu-toggle"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-              <div>
-                <h2 className="text-2xl font-bold">SFL Ladder 2026</h2>
-                <p className="text-muted-foreground">
-                  After Round {gameState.currentRound} of 22
-                </p>
-              </div>
-            </div>
+        <PageHeader 
+          title="SFL Ladder" 
+          subtitle={`After Round ${gameState.currentRound} of 22`}
+          onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
+          rightContent={
             <div className="flex items-center space-x-4">
               <div className="text-right hidden md:block">
                 <div className="text-sm text-muted-foreground">Your Position</div>
@@ -69,8 +57,8 @@ export default function Ladder() {
               </div>
               <Trophy className="w-6 h-6 text-yellow-500" />
             </div>
-          </div>
-        </header>
+          }
+        />
 
         <div className="p-6 space-y-6">
           {/* Your Team Quick Stats */}

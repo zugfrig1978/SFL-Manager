@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
+import { queryClient, apiRequest } from '@/lib/queryClient';
 import { Sidebar } from '@/components/navigation/sidebar';
 import { MobileNav } from '@/components/navigation/mobile-nav';
+import { PageHeader } from '@/components/shared/page-header';
 import { CalendarInterface } from '@/components/calendar/calendar-interface';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,6 +17,7 @@ const MOCK_USER_ID = 'demo-user-123';
 export default function Fixtures() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentView, setCurrentView] = useState<'calendar' | 'list'>('calendar');
+  const [simulatingFixtures, setSimulatingFixtures] = useState<Set<string>>(new Set());
   const { gameState, isLoading } = useGameState(MOCK_USER_ID);
 
   // Fetch fixtures data
@@ -27,6 +30,38 @@ export default function Fixtures() {
   // Fetch teams for calendar display
   const { data: teams = [] } = useQuery({
     queryKey: ['/api/teams', { userId: MOCK_USER_ID }],
+  });
+  
+  // Simulate match mutation - MUST be at top level with other hooks
+  const simulateMatchMutation = useMutation({
+    mutationFn: async (fixtureId: string) => {
+      return apiRequest(`/api/simulate-match/${fixtureId}`, {
+        method: 'POST',
+      });
+    },
+    onSuccess: (data, fixtureId) => {
+      // Update loading state
+      setSimulatingFixtures(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(fixtureId);
+        return newSet;
+      });
+      
+      // Invalidate and refetch fixtures
+      queryClient.invalidateQueries({ queryKey: ['/api/fixtures'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/ladder'] });
+      
+      // Show success message with result
+      console.log('Match simulated successfully:', data);
+    },
+    onError: (error, fixtureId) => {
+      setSimulatingFixtures(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(fixtureId);
+        return newSet;
+      });
+      console.error('Failed to simulate match:', error);
+    }
   });
 
   if (isLoading || fixturesLoading) {
@@ -48,54 +83,63 @@ export default function Fixtures() {
     .filter((f: any) => f.isCompleted)
     .slice(0, 5) : [];
 
+
+  const handleSimulateMatch = (fixture: any) => {
+    if (!fixture.id) {
+      console.error('Fixture ID is missing');
+      return;
+    }
+    
+    setSimulatingFixtures(prev => new Set(prev).add(fixture.id));
+    simulateMatchMutation.mutate(fixture.id);
+  };
+  
+  // Handle simulate next match from calendar
+  const handleSimulateNext = () => {
+    // Find the next unplayed fixture for the user's team
+    const nextFixture = Array.isArray(fixtures) ? fixtures.find((f: any) => 
+      !f.isCompleted && 
+      (f.homeTeamId === gameState.userTeam?.id || f.awayTeamId === gameState.userTeam?.id)
+    ) : null;
+    
+    if (nextFixture) {
+      handleSimulateMatch(nextFixture);
+    } else {
+      console.log('No upcoming fixtures found for your team');
+    }
+  };
+
   return (
     <div className="flex h-screen overflow-hidden">
       <Sidebar />
       
       <main className="flex-1 overflow-y-auto pb-20 lg:pb-0">
-        {/* Header */}
-        <header className="bg-card border-b border-border p-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <button 
-                className="lg:hidden p-2 text-muted-foreground"
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                data-testid="button-menu-toggle"
+        <PageHeader 
+          title="Fixtures" 
+          subtitle="Season schedule and results"
+          onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
+          rightContent={
+            <div className="flex rounded-lg border">
+              <Button
+                variant={currentView === 'calendar' ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setCurrentView('calendar')}
+                data-testid="button-calendar-view"
               >
-                <Menu className="w-5 h-5" />
-              </button>
-              <div>
-                <h2 className="text-2xl font-bold">Fixtures</h2>
-                <p className="text-muted-foreground">Season schedule and results</p>
-              </div>
+                <Calendar className="w-4 h-4 mr-1" />
+                Calendar
+              </Button>
+              <Button
+                variant={currentView === 'list' ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setCurrentView('list')}
+                data-testid="button-list-view"
+              >
+                List
+              </Button>
             </div>
-            <div className="flex items-center space-x-4">
-              <div className="text-right hidden md:block">
-                <div className="text-sm text-muted-foreground">Round {gameState.currentRound} of 22</div>
-                <div className="text-sm font-medium">2026 Season</div>
-              </div>
-              <div className="flex rounded-lg border">
-                <Button
-                  variant={currentView === 'calendar' ? 'default' : 'ghost'}
-                  size="sm"
-                  onClick={() => setCurrentView('calendar')}
-                  data-testid="button-calendar-view"
-                >
-                  <Calendar className="w-4 h-4 mr-1" />
-                  Calendar
-                </Button>
-                <Button
-                  variant={currentView === 'list' ? 'default' : 'ghost'}
-                  size="sm"
-                  onClick={() => setCurrentView('list')}
-                  data-testid="button-list-view"
-                >
-                  List
-                </Button>
-              </div>
-            </div>
-          </div>
-        </header>
+          }
+        />
 
         <div className="p-6 space-y-6">
           {currentView === 'calendar' ? (
@@ -104,6 +148,8 @@ export default function Fixtures() {
               currentRound={gameState.currentRound}
               userTeamId={gameState.userTeam?.id}
               teams={Array.isArray(teams) ? teams : []}
+              onSimulateNext={handleSimulateNext}
+              isSimulating={simulateMatchMutation.isPending}
             />
           ) : (
             <div className="space-y-6">
@@ -137,9 +183,18 @@ export default function Fixtures() {
                               <span className="font-medium">{fixture.awayTeam?.nickname || 'Away Team'}</span>
                             </div>
                           </div>
-                          <Button size="sm" data-testid={`button-simulate-${index}`}>
-                            <Play className="w-4 h-4 mr-1" />
-                            Simulate
+                          <Button 
+                            size="sm" 
+                            data-testid={`button-simulate-${index}`}
+                            onClick={() => handleSimulateMatch(fixture)}
+                            disabled={simulatingFixtures.has(fixture.id) || simulateMatchMutation.isPending}
+                          >
+                            {simulatingFixtures.has(fixture.id) ? (
+                              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current mr-1"></div>
+                            ) : (
+                              <Play className="w-4 h-4 mr-1" />
+                            )}
+                            {simulatingFixtures.has(fixture.id) ? 'Simulating...' : 'Simulate'}
                           </Button>
                         </div>
                       ))}
