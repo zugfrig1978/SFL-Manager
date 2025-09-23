@@ -35,8 +35,8 @@ export default function Clubs() {
   });
 
   const { data: ladder } = useQuery({
-    queryKey: ['/api/ladder', activeSeason?.id],
-    enabled: !!activeSeason?.id
+    queryKey: ['/api/ladder', (activeSeason as any)?.id],
+    enabled: !!((activeSeason as any)?.id)
   });
 
 

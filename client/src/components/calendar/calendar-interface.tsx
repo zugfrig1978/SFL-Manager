@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { useQuery } from '@tanstack/react-query';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -19,8 +20,19 @@ interface CalendarInterfaceProps {
 }
 
 export function CalendarInterface({ fixtures, currentRound, userTeamId }: CalendarInterfaceProps) {
-  const [currentDate, setCurrentDate] = useState(new Date(2026, 2, 1)); // March 2026
+  const [currentDate, setCurrentDate] = useState(new Date(2026, 3, 1)); // April 2026 - season starts
   const [viewMode, setViewMode] = useState<'month' | 'week'>('month');
+  
+  // Fetch teams for displaying names
+  const MOCK_USER_ID = 'demo-user-123';
+  const { data: teams = [] } = useQuery({
+    queryKey: ['/api/teams', { userId: MOCK_USER_ID }],
+  });
+  
+  const getTeamName = (teamId: string) => {
+    const team = (teams as any[]).find(t => t.id === teamId);
+    return team ? `${team.location} ${team.nickname}` : 'Unknown Team';
+  };
 
   // Generate calendar days for the current month
   const generateCalendarDays = () => {
@@ -67,17 +79,36 @@ export function CalendarInterface({ fixtures, currentRound, userTeamId }: Calend
   };
 
   const getFixtureForDate = (date: Date) => {
-    // Mock fixture data - in real app would match fixtures to dates
-    const day = date.getDate();
-    const isMatchDay = day === 7 || day === 14 || day === 21 || day === 28;
-    
-    if (isMatchDay && date.getMonth() === currentDate.getMonth()) {
-      return {
-        opponent: 'Opposition Team',
-        isHome: day % 14 === 0,
-        round: Math.ceil(day / 7)
-      };
+    // Find real fixture for this date
+    if (!Array.isArray(fixtures) || fixtures.length === 0 || !Array.isArray(teams) || teams.length === 0) {
+      return null;
     }
+    
+    const userTeam = (teams as any[]).find(t => t.isUserTeam);
+    if (!userTeam) return null;
+    
+    const fixture = fixtures.find((f: any) => {
+      if (!f.scheduledDate) return false;
+      const fixtureDate = new Date(f.scheduledDate);
+      return fixtureDate.toDateString() === date.toDateString();
+    });
+    
+    if (fixture) {
+      const isUserTeamHome = fixture.homeTeamId === userTeam.id;
+      const isUserTeamAway = fixture.awayTeamId === userTeam.id;
+      
+      // Only show fixtures involving the user's team
+      if (isUserTeamHome || isUserTeamAway) {
+        const opponentTeamId = isUserTeamHome ? fixture.awayTeamId : fixture.homeTeamId;
+        return {
+          opponent: getTeamName(opponentTeamId),
+          isHome: isUserTeamHome,
+          round: fixture.round,
+          fixture: fixture
+        };
+      }
+    }
+    
     return null;
   };
 

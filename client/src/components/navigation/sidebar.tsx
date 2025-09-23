@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'wouter';
 import { cn } from '@/lib/utils';
+import { useQuery } from '@tanstack/react-query';
 import { 
   Gauge, 
   Users, 
@@ -11,7 +12,8 @@ import {
   Save,
   Star,
   ArrowLeftRight,
-  Award
+  Award,
+  Lock
 } from 'lucide-react';
 
 const navigationItems = [
@@ -29,16 +31,46 @@ const navigationItems = [
 
 export function Sidebar() {
   const [location] = useLocation();
+  
+  // Check if user has created their team
+  const MOCK_USER_ID = 'demo-user-123';
+  const { data: teams = [] } = useQuery({
+    queryKey: ['/api/teams', { userId: MOCK_USER_ID }],
+  });
+  
+  const hasTeam = (teams as any[]).length > 0;
+  const userTeam = (teams as any[]).find((team: any) => team.isUserTeam);
 
   return (
     <aside className="w-64 gradient-primary text-white shadow-xl hidden lg:block">
       <div className="p-6">
         <h1 className="text-2xl font-bold mb-8" data-testid="app-title">SFL Manager</h1>
         
+        {!hasTeam && (
+          <div className="mb-4 p-3 bg-yellow-500/20 rounded-lg border border-yellow-500/30">
+            <p className="text-sm text-yellow-100">Create your team to unlock all features</p>
+          </div>
+        )}
+        
         <nav className="space-y-2">
           {navigationItems.map((item) => {
             const isActive = location === item.href || (item.href === '/dashboard' && location === '/');
             const Icon = item.icon;
+            
+            const isDisabled = !hasTeam && item.href !== '/dashboard' && item.href !== '/team-setup';
+            
+            if (isDisabled) {
+              return (
+                <div
+                  key={item.href}
+                  className="flex items-center space-x-3 p-3 rounded-lg opacity-50 cursor-not-allowed"
+                  data-testid={`nav-${item.label.toLowerCase().replace(' ', '-')}-disabled`}
+                >
+                  <Lock className="w-5 h-5" />
+                  <span>{item.label}</span>
+                </div>
+              );
+            }
             
             return (
               <Link

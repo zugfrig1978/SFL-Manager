@@ -66,10 +66,10 @@ class FixtureGenerator {
         [homeTeamId, awayTeamId] = [awayTeamId, homeTeamId];
       }
       
-      // Generate match date (roughly weekly intervals)
-      const baseDate = new Date(2026, 2, 1); // March 1, 2026
+      // Generate match date - all matches on Saturdays starting April 4th, 2026
+      const baseDate = new Date(2026, 3, 4); // April 4, 2026 (Saturday)
       const matchDate = new Date(baseDate);
-      matchDate.setDate(baseDate.getDate() + ((round - 1) * 7) + (i * 1)); // Spread matches across week
+      matchDate.setDate(baseDate.getDate() + ((round - 1) * 7)); // Weekly intervals, all on Saturday
       
       const fixture: InsertFixture = {
         seasonId,
@@ -98,7 +98,8 @@ class FixtureGenerator {
     }
 
     const fixtures: InsertFixture[] = [];
-    const baseDate = new Date(2026, 8, 1); // September 2026
+    // Finals start the Saturday after Round 22 (September 5, 2026)
+    const baseDate = new Date(2026, 8, 5); // September 5, 2026 (Saturday)
     
     // Week 1: Elimination Final (4th vs 5th)
     fixtures.push({
@@ -111,7 +112,7 @@ class FixtureGenerator {
       isCompleted: false,
       weather: null,
       matchData: null,
-      scheduledDate: new Date(baseDate.getTime() + (0 * 7 * 24 * 60 * 60 * 1000)),
+      scheduledDate: new Date(baseDate.getTime() + (0 * 7 * 24 * 60 * 60 * 1000)), // First Saturday
       completedAt: null
     });
     
@@ -126,7 +127,7 @@ class FixtureGenerator {
       isCompleted: false,
       weather: null,
       matchData: null,
-      scheduledDate: new Date(baseDate.getTime() + (1 * 24 * 60 * 60 * 1000)),
+      scheduledDate: new Date(baseDate.getTime() + (7 * 24 * 60 * 60 * 1000)), // Next Saturday
       completedAt: null
     });
     
