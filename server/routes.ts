@@ -479,8 +479,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (existingTeams.length > 0) {
         console.log(`Clearing ${existingTeams.length} existing teams for user ${user.id}`);
         
-        // First get and delete all fixtures that reference these teams
+        // Get active season
         const activeSeasons = await storage.getActiveSeasonByUserId(user.id);
+        
+        // 1. Delete trades first (and their associated trade items)
+        for (const team of existingTeams) {
+          const trades = await storage.getTradesByTeamId(team.id);
+          console.log(`Deleting ${trades.length} trades for team ${team.id}`);
+          for (const trade of trades) {
+            await storage.deleteTrade(trade.id); // This also deletes associated trade items
+          }
+        }
+        
+        // 2. Delete draft picks that reference these teams
+        for (const team of existingTeams) {
+          console.log(`Deleting draft picks for team ${team.id}`);
+          await storage.deleteDraftPicksByTeamId(team.id);
+        }
+        
+        // 3. Delete ladder positions that reference these teams
+        for (const team of existingTeams) {
+          console.log(`Deleting ladder positions for team ${team.id}`);
+          await storage.deleteLadderPositionsByTeamId(team.id);
+        }
+        
+        // 4. Delete fixtures that reference these teams
         if (activeSeasons) {
           const fixtures = await storage.getFixturesBySeasonId(activeSeasons.id);
           console.log(`Deleting ${fixtures.length} fixtures for season ${activeSeasons.id}`);
@@ -489,15 +512,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         }
         
-        // Then delete players (foreign key constraint)
+        // 5. Delete players (foreign key constraint)
         for (const team of existingTeams) {
           const players = await storage.getPlayersByTeamId(team.id);
+          console.log(`Deleting ${players.length} players for team ${team.id}`);
           for (const player of players) {
             await storage.deletePlayer(player.id);
           }
         }
         
-        // Finally delete teams
+        // 6. Finally delete teams
         for (const team of existingTeams) {
           await storage.deleteTeam(team.id);
         }

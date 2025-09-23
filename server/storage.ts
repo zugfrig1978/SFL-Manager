@@ -1,7 +1,7 @@
 import { type User, type InsertUser, type Team, type InsertTeam, type Player, type InsertPlayer, type Season, type InsertSeason, type Fixture, type InsertFixture, type LadderPosition, type InsertLadderPosition, type GameState, type InsertGameState, type TeamWithPlayers, type PlayerWithTeam, type FixtureWithTeams, type LadderTeam, type PlayerSeasonStats, type InsertPlayerSeasonStats, type Award, type InsertAward, type AwardVote, type InsertAwardVote, type SeasonAward, type InsertSeasonAward, type PlayerWithStats, type SeasonAwardWithDetails, type DraftProspect, type InsertDraftProspect, type DraftPick, type InsertDraftPick, type Trade, type InsertTrade, type TradeItem, type InsertTradeItem, type DraftProspectWithDetails, type TradeWithItems, users, teams, players, seasons, fixtures, ladderPositions, gameStates, playerSeasonStats, awards, awardVotes, seasonAwards, draftProspects, draftPicks, trades, tradeItems } from "@shared/schema";
 import { MatchSimulator, type MatchResult } from "@shared/match-simulator";
 import { db } from "./db";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, or, desc, sql } from "drizzle-orm";
 
 export interface IStorage {
   // User management
@@ -343,6 +343,14 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(ladderPositions.seasonId, seasonId), eq(ladderPositions.teamId, teamId)))
       .returning();
     return updatedPosition;
+  }
+
+  async deleteLadderPosition(id: string): Promise<void> {
+    await db.delete(ladderPositions).where(eq(ladderPositions.id, id));
+  }
+
+  async deleteLadderPositionsByTeamId(teamId: string): Promise<void> {
+    await db.delete(ladderPositions).where(eq(ladderPositions.teamId, teamId));
   }
 
   // Game state methods
@@ -1115,6 +1123,17 @@ export class DatabaseStorage implements IStorage {
     return updatedPick;
   }
 
+  async deleteDraftPick(id: string): Promise<void> {
+    await db.delete(draftPicks).where(eq(draftPicks.id, id));
+  }
+
+  async deleteDraftPicksByTeamId(teamId: string): Promise<void> {
+    await db.delete(draftPicks).where(or(
+      eq(draftPicks.originalTeamId, teamId),
+      eq(draftPicks.currentOwner, teamId)
+    ));
+  }
+
   async generateDraftOrder(seasonId: string, rounds: number = 6): Promise<DraftPick[]> {
     // Get ladder positions for the season to determine draft order
     const ladder = await this.getLadderBySeasonId(seasonId);
@@ -1258,6 +1277,15 @@ export class DatabaseStorage implements IStorage {
     }
     
     return tradesWithItems;
+  }
+
+  async getTradesByTeamId(teamId: string): Promise<Trade[]> {
+    return await db.select().from(trades)
+      .where(or(
+        eq(trades.proposingTeamId, teamId),
+        eq(trades.receivingTeamId, teamId)
+      ))
+      .orderBy(desc(trades.proposedAt));
   }
 
   async createTrade(trade: InsertTrade): Promise<Trade> {
