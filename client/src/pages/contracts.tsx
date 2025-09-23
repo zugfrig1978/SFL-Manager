@@ -18,19 +18,17 @@ import {
 } from 'lucide-react';
 import { useGameState } from '@/hooks/use-game-state';
 import { SALARY_CAP } from '@/lib/constants';
-
-// Mock user ID for demo - in real app this would come from auth
-const MOCK_USER_ID = 'demo-user-123';
+import { type Player } from '@shared/schema';
 
 export default function Contracts() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<'salary' | 'years' | 'name'>('salary');
-  const { gameState, isLoading } = useGameState(MOCK_USER_ID);
+  const { gameState, isLoading } = useGameState();
 
   // Fetch squad data for contract information
   const { data: players = [], isLoading: playersLoading } = useQuery({
-    queryKey: ['/api/players', gameState.userTeam?.id],
+    queryKey: ['/api/players', { teamId: gameState.userTeam?.id }],
     enabled: !!gameState.userTeam?.id,
   });
 
@@ -45,7 +43,7 @@ export default function Contracts() {
     );
   }
 
-  if (!gameState.userTeam || players.length === 0) {
+  if (!gameState.userTeam || (players as Player[]).length === 0) {
     return (
       <div className="flex h-screen overflow-hidden">
         <Sidebar />
@@ -73,16 +71,16 @@ export default function Contracts() {
   }
 
   // Calculate salary cap information
-  const totalSalary = players.reduce((sum: number, player: any) => sum + player.salary, 0);
+  const totalSalary = (players as Player[]).reduce((sum: number, player: Player) => sum + player.salary, 0);
   const salaryCapUsed = (totalSalary / SALARY_CAP) * 100;
   const remainingCap = SALARY_CAP - totalSalary;
 
   // Filter and sort players
-  const filteredPlayers = players
-    .filter((player: any) => 
+  const filteredPlayers = (players as Player[])
+    .filter((player: Player) => 
       `${player.firstName} ${player.lastName}`.toLowerCase().includes(searchTerm.toLowerCase())
     )
-    .sort((a: any, b: any) => {
+    .sort((a: Player, b: Player) => {
       switch (sortBy) {
         case 'salary':
           return b.salary - a.salary;
@@ -97,11 +95,11 @@ export default function Contracts() {
 
   // Group players by salary bands
   const salaryBands = {
-    superstar: players.filter((p: any) => p.salary >= 1000000),
-    star: players.filter((p: any) => p.salary >= 600000 && p.salary < 1000000),
-    established: players.filter((p: any) => p.salary >= 300000 && p.salary < 600000),
-    developing: players.filter((p: any) => p.salary >= 100000 && p.salary < 300000),
-    rookie: players.filter((p: any) => p.salary < 100000)
+    superstar: (players as Player[]).filter((p: Player) => p.salary >= 1000000),
+    star: (players as Player[]).filter((p: Player) => p.salary >= 600000 && p.salary < 1000000),
+    established: (players as Player[]).filter((p: Player) => p.salary >= 300000 && p.salary < 600000),
+    developing: (players as Player[]).filter((p: Player) => p.salary >= 100000 && p.salary < 300000),
+    rookie: (players as Player[]).filter((p: Player) => p.salary < 100000)
   };
 
   return (
@@ -240,7 +238,7 @@ export default function Contracts() {
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
-                {filteredPlayers.map((player: any, index: number) => {
+                {filteredPlayers.map((player: Player, index: number) => {
                   const salaryBand = player.salary >= 1000000 ? 'superstar' :
                                    player.salary >= 600000 ? 'star' :
                                    player.salary >= 300000 ? 'established' :

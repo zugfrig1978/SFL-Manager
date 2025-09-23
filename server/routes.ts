@@ -24,7 +24,42 @@ const AFL_POSITIONS = {
 const FIRST_NAMES = ['James', 'Robert', 'John', 'Michael', 'David', 'William', 'Richard', 'Joseph', 'Thomas', 'Christopher', 'Charles', 'Daniel', 'Matthew', 'Anthony', 'Mark', 'Donald', 'Steven', 'Paul', 'Andrew', 'Kenneth', 'Brad', 'Jake', 'Nick', 'Alex', 'Ryan', 'Tyler', 'Connor', 'Luke', 'Shane', 'Blake'];
 const LAST_NAMES = ['Smith', 'Johnson', 'Williams', 'Brown', 'Jones', 'Garcia', 'Miller', 'Davis', 'Rodriguez', 'Martinez', 'Hernandez', 'Lopez', 'Gonzalez', 'Wilson', 'Anderson', 'Thomas', 'Taylor', 'Moore', 'Jackson', 'Martin', 'Lee', 'Thompson', 'White', 'Harris', 'Clark', 'Lewis', 'Robinson', 'Walker', 'Hall', 'Young'];
 
-function generatePlayer(teamId: string, position: keyof typeof AFL_POSITIONS): any {
+// Salary cap-aware player generation
+import { SALARY_CAP, SALARY_BANDS } from '@shared/schema';
+
+// Helper to get simple salary range for generation
+const SALARY_RANGES = {
+  rookie: SALARY_BANDS.rookie.range,
+  developing: SALARY_BANDS.developing.range,
+  established: SALARY_BANDS.established.range,
+  star: SALARY_BANDS.star.range,
+  superstar: SALARY_BANDS.superstar.range
+} as const;
+
+function assignSalaryBand(index: number, totalPlayers: number): keyof typeof SALARY_BANDS {
+  if (index < 15) return 'rookie';           // First 15 players
+  if (index < 28) return 'developing';       // Next 13 players  
+  if (index < 37) return 'established';      // Next 9 players
+  if (index < 41) return 'star';             // Next 4 players
+  return 'superstar';                        // Last 3 players
+}
+
+function generateSalaryCapCompliantSalary(playerIndex: number, totalPlayers: number): number {
+  const band = assignSalaryBand(playerIndex, totalPlayers);
+  const [min, max] = SALARY_RANGES[band];
+  
+  // Add some variance but clamp to band bounds
+  const variance = 0.8 + (Math.random() * 0.4); // 0.8 to 1.2 multiplier
+  const baseSalary = min + (Math.random() * (max - min));
+  const variedSalary = baseSalary * variance;
+  
+  // Clamp salary to band bounds after variance
+  const clampedSalary = Math.min(max, Math.max(min, variedSalary));
+  
+  return Math.round(clampedSalary);
+}
+
+function generatePlayer(teamId: string, position: keyof typeof AFL_POSITIONS, playerIndex: number = 0): any {
   const positionData = AFL_POSITIONS[position];
   const firstName = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
   const lastName = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
@@ -33,7 +68,7 @@ function generatePlayer(teamId: string, position: keyof typeof AFL_POSITIONS): a
   const height = Math.floor(Math.random() * (maxHeight - minHeight + 1)) + minHeight;
   const weight = 70 + ((height - 170) * 0.6) + (Math.random() - 0.5) * 10; // Realistic weight
   const baseStat = 60 + Math.random() * 30; // 60-90 base stats
-  const salary = 50000 + Math.random() * 900000; // $50k-$950k
+  const salary = generateSalaryCapCompliantSalary(playerIndex, 44);
   
   return {
     firstName,
@@ -67,24 +102,46 @@ function generatePlayer(teamId: string, position: keyof typeof AFL_POSITIONS): a
 
 function generateSquad(teamId: string): any[] {
   const players = [];
+  let playerIndex = 0;
+  
+  // Generate players with salary cap awareness
   for (const [position, data] of Object.entries(AFL_POSITIONS)) {
     for (let i = 0; i < data.count; i++) {
-      players.push(generatePlayer(teamId, position as keyof typeof AFL_POSITIONS));
+      players.push(generatePlayer(teamId, position as keyof typeof AFL_POSITIONS, playerIndex));
+      playerIndex++;
     }
   }
+  
+  // Ensure total salary is under cap
+  const totalSalary = players.reduce((sum, p) => sum + p.salary, 0);
+  if (totalSalary > SALARY_CAP) {
+    // Scale down salaries proportionally to fit under cap
+    const scaleFactor = (SALARY_CAP * 0.95) / totalSalary; // 95% of cap for safety
+    players.forEach(player => {
+      player.salary = Math.round(player.salary * scaleFactor);
+    });
+  }
+  
   return players;
 }
 
 const DEFAULT_USER_ID = 'demo-user-123';
 
 // Helper to get userId with fallback for testing
-function getUserId(req: any): string | null {
+async function getUserId(req: any): Promise<string | null> {
   const userId = req.query?.userId || req.headers?.['x-user-id'] || req.cookies?.userId;
   if (userId) return userId as string;
   
-  // Fallback to default for testing/development
+  // Fallback to demo user for testing/development
   if (process.env.NODE_ENV !== 'production') {
-    return DEFAULT_USER_ID;
+    let user = await storage.getUserByUsername('demo-user');
+    if (!user) {
+      user = await storage.createUser({
+        username: 'demo-user',
+        password: 'password123'
+      });
+    }
+    return user.id;
   }
   
   return null;
@@ -95,12 +152,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Team routes
   app.get("/api/teams", async (req, res) => {
     try {
-      const userId = getUserId(req);
+      const userId = await getUserId(req);
+      console.log("GET /api/teams - userId resolved to:", userId);
       if (!userId) {
         return res.status(400).json({ message: "User ID required" });
       }
       
       const teams = await storage.getTeamsByUserId(userId);
+      console.log(`GET /api/teams - found ${teams.length} teams for userId ${userId}`);
       res.json(teams);
     } catch (error) {
       console.error("Error fetching teams:", error);
@@ -217,7 +276,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Season routes
   app.get("/api/seasons/active", async (req, res) => {
     try {
-      const userId = getUserId(req);
+      const userId = await getUserId(req);
       if (!userId) {
         return res.status(400).json({ message: "User ID required" });
       }
@@ -231,11 +290,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/seasons", async (req, res) => {
     try {
-      const validatedData = insertSeasonSchema.parse(req.body);
+      console.log("Season creation request body:", req.body);
+      
+      // Ensure user exists for development - create default user if needed
+      let user = await storage.getUserByUsername('demo-user');
+      if (!user) {
+        user = await storage.createUser({
+          username: 'demo-user',
+          password: 'password123'
+        });
+        console.log("Created demo user:", user.id);
+      }
+      
+      // Use the actual user ID from database instead of frontend-provided one
+      const validatedData = insertSeasonSchema.parse({
+        ...req.body,
+        userId: user.id
+      });
+      console.log("Season validation successful:", validatedData);
       const season = await storage.createSeason(validatedData);
       res.status(201).json(season);
     } catch (error) {
-      res.status(400).json({ message: "Invalid season data" });
+      console.error("Season validation error:", error);
+      if (error instanceof Error) {
+        res.status(400).json({ message: "Invalid season data", error: error.message });
+      } else {
+        res.status(400).json({ message: "Invalid season data" });
+      }
     }
   });
 
@@ -404,7 +485,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Season with fixture generation endpoint
   app.post("/api/generate-season", async (req, res) => {
     try {
-      const userId = getUserId(req);
+      const userId = await getUserId(req);
       if (!userId) {
         return res.status(400).json({ message: "User ID required" });
       }
@@ -678,6 +759,120 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } else {
         res.status(500).json({ message: "Failed to remove vice-captain" });
       }
+    }
+  });
+
+  // Salary Cap Management
+  app.get('/api/teams/:teamId/salary-cap', async (req, res) => {
+    try {
+      const { teamId } = req.params;
+      const players = await storage.getPlayersByTeamId(teamId);
+      
+      const totalSalary = players.reduce((sum, player) => sum + player.salary, 0);
+      const capUsed = (totalSalary / SALARY_CAP) * 100;
+      const remainingCap = SALARY_CAP - totalSalary;
+      const isCompliant = totalSalary <= SALARY_CAP;
+      
+      // Group players by salary bands
+      const salaryBands = {
+        superstar: players.filter(p => p.salary >= 1000000),
+        star: players.filter(p => p.salary >= 600000 && p.salary < 1000000),
+        established: players.filter(p => p.salary >= 300000 && p.salary < 600000),
+        developing: players.filter(p => p.salary >= 100000 && p.salary < 300000),
+        rookie: players.filter(p => p.salary < 100000)
+      };
+
+      res.json({
+        totalSalary,
+        salaryCap: SALARY_CAP,
+        capUsed,
+        remainingCap,
+        isCompliant,
+        playerCount: players.length,
+        salaryBands: {
+          superstar: { count: salaryBands.superstar.length, totalSalary: salaryBands.superstar.reduce((sum, p) => sum + p.salary, 0) },
+          star: { count: salaryBands.star.length, totalSalary: salaryBands.star.reduce((sum, p) => sum + p.salary, 0) },
+          established: { count: salaryBands.established.length, totalSalary: salaryBands.established.reduce((sum, p) => sum + p.salary, 0) },
+          developing: { count: salaryBands.developing.length, totalSalary: salaryBands.developing.reduce((sum, p) => sum + p.salary, 0) },
+          rookie: { count: salaryBands.rookie.length, totalSalary: salaryBands.rookie.reduce((sum, p) => sum + p.salary, 0) }
+        }
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get salary cap information" });
+    }
+  });
+
+  app.put('/api/players/:playerId/contract', async (req, res) => {
+    try {
+      const { playerId } = req.params;
+      const { salary, contractYears } = req.body;
+      
+      if (!salary || !contractYears) {
+        return res.status(400).json({ message: "Salary and contract years are required" });
+      }
+      
+      // Get player to check team salary cap compliance
+      const player = await storage.getPlayer(playerId);
+      if (!player) {
+        return res.status(404).json({ message: "Player not found" });
+      }
+      
+      // Check if new salary would breach cap
+      const teamPlayers = await storage.getPlayersByTeamId(player.teamId);
+      const currentTeamSalary = teamPlayers.reduce((sum, p) => sum + p.salary, 0);
+      const newTeamSalary = currentTeamSalary - player.salary + salary;
+      
+      if (newTeamSalary > SALARY_CAP) {
+        return res.status(400).json({ 
+          message: "Contract would exceed salary cap",
+          currentSalary: currentTeamSalary,
+          newSalary: newTeamSalary,
+          salaryCap: SALARY_CAP,
+          excess: newTeamSalary - SALARY_CAP
+        });
+      }
+      
+      const updatedPlayer = await storage.updatePlayer(playerId, { salary, contractYears });
+      res.json(updatedPlayer);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to update player contract" });
+    }
+  });
+
+  app.post('/api/teams/:teamId/salary-cap/adjust', async (req, res) => {
+    try {
+      const { teamId } = req.params;
+      const players = await storage.getPlayersByTeamId(teamId);
+      
+      const totalSalary = players.reduce((sum, player) => sum + player.salary, 0);
+      
+      if (totalSalary <= SALARY_CAP) {
+        return res.json({ message: "Team is already salary cap compliant", totalSalary, salaryCap: SALARY_CAP });
+      }
+      
+      // Scale down all salaries proportionally to fit under cap
+      const scaleFactor = (SALARY_CAP * 0.95) / totalSalary; // 95% of cap for safety
+      
+      const updatedPlayers = [];
+      for (const player of players) {
+        const newSalary = Math.round(player.salary * scaleFactor);
+        const updatedPlayer = await storage.updatePlayer(player.id, { salary: newSalary });
+        updatedPlayers.push(updatedPlayer);
+      }
+      
+      const newTotalSalary = updatedPlayers.reduce((sum, player) => sum + player.salary, 0);
+      
+      res.json({
+        message: "Salary cap adjusted successfully",
+        playersAdjusted: updatedPlayers.length,
+        oldTotalSalary: totalSalary,
+        newTotalSalary,
+        salaryCap: SALARY_CAP,
+        scaleFactor: scaleFactor.toFixed(3)
+      });
+    } catch (error) {
+      console.error("Salary cap adjustment error:", error);
+      res.status(500).json({ message: "Failed to adjust salary cap" });
     }
   });
 

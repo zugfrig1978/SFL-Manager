@@ -114,15 +114,8 @@ export const MASCOT_OPTIONS = [
   { value: 'Zebras', ground: 'Stripe Field', emoji: '🦓' }
 ] as const;
 
-export const SALARY_BANDS = {
-  rookie: { range: [50000, 100000], years: [1, 2], description: "First-year players, unproven" },
-  developing: { range: [100000, 300000], years: [2, 3], description: "Showing potential, gaining experience" },
-  established: { range: [300000, 600000], years: [3, 4], description: "Proven performers, regular best 22" },
-  star: { range: [600000, 1000000], years: [4, 5], description: "Elite players, match winners" },
-  superstar: { range: [1000000, 1500000], years: [5, 6], description: "League's best, franchise players" }
-} as const;
-
-export const SALARY_CAP = 13000000; // $13 million per team
+// Import shared salary constants
+export { SALARY_BANDS, SALARY_CAP } from '@shared/schema';
 
 export const FIRST_NAMES = [
   'Adam', 'Alexander', 'Andrew', 'Archie', 'Arthur', 'Austin', 'Benjamin', 'Blake', 'Bradley', 'Brandon', 'Brayden', 'Caleb', 'Charlie', 'Christian', 'Christopher', 'Connor', 'Daniel', 'David', 'Dylan', 'Edward', 'Elijah', 'Elliott', 'Ethan', 'Finn', 'Flynn', 'George', 'Harry', 'Hudson', 'Isaac', 'Jack', 'Jackson', 'Jacob', 'James', 'Jasper', 'Jaxon', 'Jay', 'Jayden', 'Joseph', 'Joshua', 'Jude', 'Kaden', 'Leo', 'Liam', 'Lincoln', 'Lucas', 'Luke', 'Mason', 'Matthew', 'Max', 'Michael', 'Nathan', 'Noah', 'Oliver', 'Oscar', 'Owen', 'Patrick', 'Riley', 'Ryan', 'Samuel', 'Sebastian', 'Seth', 'Simon', 'Thomas', 'Toby', 'Tyler', 'William', 'Xavier', 'Zachary'
