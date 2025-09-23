@@ -1157,8 +1157,15 @@ export class DatabaseStorage implements IStorage {
     if (pick.isUsed) throw new Error('Draft pick already used');
     if (prospect.isDrafted) throw new Error('Prospect already drafted');
     
-    // Create player from prospect with rookie salary
-    const rookieSalary = 80000 + Math.floor(Math.random() * 40000); // $80k-$120k for rookies
+    // Create player from prospect with appropriate salary based on draft position
+    let rookieSalary: number;
+    if (pick.round === 1) {
+      // First round picks get $150k (AFL requirement)
+      rookieSalary = 150000;
+    } else {
+      // Other rounds get minimum wage $125k with small variance
+      rookieSalary = 125000 + Math.floor(Math.random() * 25000); // $125k-$150k for later rounds
+    }
     
     const player = await this.createPlayer({
       firstName: prospect.firstName,
@@ -1641,7 +1648,7 @@ export class DatabaseStorage implements IStorage {
     }
     
     // Draft typically happens in off-season (after round 25)
-    if (season.currentRound < 23) {
+    if ((season.currentRound || 1) < 23) {
       return { 
         allowed: false, 
         reason: 'Draft occurs during off-season after finals series.' 

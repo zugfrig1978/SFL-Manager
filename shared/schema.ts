@@ -7,8 +7,8 @@ import { z } from "zod";
 export const SALARY_CAP = 13000000; // $13 million per team
 
 export const SALARY_BANDS = {
-  rookie: { range: [50000, 100000] as const, years: [1, 2] as const, description: "First-year players, unproven" },
-  developing: { range: [100000, 300000] as const, years: [2, 3] as const, description: "Showing potential, gaining experience" },
+  rookie: { range: [125000, 200000] as const, years: [1, 2] as const, description: "First-year players, unproven (min $125k wage)" },
+  developing: { range: [200000, 300000] as const, years: [2, 3] as const, description: "Showing potential, gaining experience" },
   established: { range: [300000, 600000] as const, years: [3, 4] as const, description: "Proven performers, regular best 22" },
   star: { range: [600000, 1000000] as const, years: [4, 5] as const, description: "Elite players, match winners" },
   superstar: { range: [1000000, 1500000] as const, years: [5, 6] as const, description: "League's best, franchise players" }
