@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertTeamSchema, insertPlayerSchema, insertSeasonSchema, insertFixtureSchema, insertGameStateSchema } from "@shared/schema";
+import { fixtureGenerator } from "../client/src/lib/fixture-generator";
 // Removed unused import
 // Server-side player generation (simplified version)
 const AFL_POSITIONS = {
@@ -335,11 +336,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Team generation endpoint for creating AI teams and user team with full squad
   app.post("/api/generate-teams", async (req, res) => {
     try {
-      const userId = getUserId(req);
-      if (!userId) {
-        return res.status(400).json({ message: "User ID required" });
-      }
       const { userTeam } = req.body;
+      
+      // Ensure user exists for development - create default user if needed
+      let user = await storage.getUserByUsername('demo-user');
+      if (!user) {
+        user = await storage.createUser({
+          username: 'demo-user',
+          password: 'password123'
+        });
+      }
       
       // Create AI teams (predefined teams from spec)
       const aiTeams = [
@@ -362,7 +368,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userTeamData = await storage.createTeam({
         ...userTeam,
         isUserTeam: true,
-        userId: userId
+        userId: user.id
       });
       createdTeams.push(userTeamData);
 
@@ -371,7 +377,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const team = await storage.createTeam({
           ...aiTeam,
           isUserTeam: false,
-          userId: null
+          userId: user.id
         });
         createdTeams.push(team);
       }
@@ -387,7 +393,94 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(201).json(createdTeams);
     } catch (error) {
       console.error("Team generation error:", error);
-      res.status(500).json({ message: "Failed to generate teams", error: error.message });
+      if (error instanceof Error) {
+        res.status(500).json({ message: "Failed to generate teams", error: error.message });
+      } else {
+        res.status(500).json({ message: "Failed to generate teams" });
+      }
+    }
+  });
+
+  // Season with fixture generation endpoint
+  app.post("/api/generate-season", async (req, res) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) {
+        return res.status(400).json({ message: "User ID required" });
+      }
+
+      // Ensure user exists for development - create default user if needed
+      let user = await storage.getUserByUsername('demo-user');
+      if (!user) {
+        user = await storage.createUser({
+          username: 'demo-user',
+          password: 'password123'
+        });
+      }
+
+      // Check if teams exist (need exactly 12 teams for SFL season)
+      const teams = await storage.getTeamsByUserId(user.id);
+      if (teams.length !== 12) {
+        return res.status(400).json({ 
+          message: `Need exactly 12 teams for season generation, found ${teams.length}. Generate teams first.` 
+        });
+      }
+
+      // Create new season
+      const season = await storage.createSeason({
+        year: 2026,
+        currentRound: 1,
+        isActive: true,
+        userId: user.id
+      });
+
+      // Generate fixtures using circle method
+      const teamIds = teams.map(team => team.id);
+      const seasonFixtures = fixtureGenerator.generateSeasonFixtures(season.id, teamIds);
+      
+      // Apply weather conditions
+      const fixturesWithWeather = fixtureGenerator.applyWeatherConditions(seasonFixtures);
+
+      // Create all fixtures in database
+      const createdFixtures = [];
+      for (const fixture of fixturesWithWeather) {
+        const createdFixture = await storage.createFixture(fixture);
+        createdFixtures.push(createdFixture);
+      }
+
+      // Initialize ladder positions for all teams
+      const ladderPositions = [];
+      for (const team of teams) {
+        const position = await storage.createLadderPosition({
+          seasonId: season.id,
+          teamId: team.id,
+          position: 1,
+          played: 0,
+          wins: 0,
+          losses: 0,
+          draws: 0,
+          pointsFor: 0,
+          pointsAgainst: 0,
+          percentage: 100.0,
+          points: 0
+        });
+        ladderPositions.push(position);
+      }
+
+      res.status(201).json({
+        season,
+        fixturesCreated: createdFixtures.length,
+        ladderPositionsCreated: ladderPositions.length,
+        message: `Season ${season.year} created with ${createdFixtures.length} fixtures across 22 rounds`
+      });
+
+    } catch (error) {
+      console.error("Season generation error:", error);
+      if (error instanceof Error) {
+        res.status(500).json({ message: "Failed to generate season", error: error.message });
+      } else {
+        res.status(500).json({ message: "Failed to generate season" });
+      }
     }
   });
 
