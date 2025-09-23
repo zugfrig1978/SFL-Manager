@@ -49,6 +49,13 @@ export interface IStorage {
   simulateMatch(fixtureId: string): Promise<FixtureWithTeams>;
   getNextFixtures(seasonId: string, limit?: number): Promise<FixtureWithTeams[]>;
   
+  // Captain management
+  setCaptain(teamId: string, playerId: string): Promise<Player>;
+  setViceCaptain(teamId: string, playerId: string): Promise<Player>;
+  removeCaptain(teamId: string): Promise<void>;
+  removeViceCaptain(teamId: string): Promise<void>;
+  getTeamCaptains(teamId: string): Promise<{ captain?: Player; viceCaptain?: Player }>;
+  
   // Game state management
   getGameState(id: string): Promise<GameState | undefined>;
   getGameStatesByUserId(userId: string): Promise<GameState[]>;
@@ -411,6 +418,62 @@ export class DatabaseStorage implements IStorage {
         position: i + 1
       });
     }
+  }
+
+  // Captain management methods
+  async setCaptain(teamId: string, playerId: string): Promise<Player> {
+    // First, remove any existing captain for this team
+    await this.removeCaptain(teamId);
+    
+    // Set the new captain
+    const [updatedPlayer] = await db.update(players)
+      .set({ isCaptain: true })
+      .where(and(eq(players.id, playerId), eq(players.teamId, teamId)))
+      .returning();
+    
+    if (!updatedPlayer) {
+      throw new Error(`Player ${playerId} not found in team ${teamId}`);
+    }
+    
+    return updatedPlayer;
+  }
+
+  async setViceCaptain(teamId: string, playerId: string): Promise<Player> {
+    // First, remove any existing vice-captain for this team
+    await this.removeViceCaptain(teamId);
+    
+    // Set the new vice-captain
+    const [updatedPlayer] = await db.update(players)
+      .set({ isViceCaptain: true })
+      .where(and(eq(players.id, playerId), eq(players.teamId, teamId)))
+      .returning();
+    
+    if (!updatedPlayer) {
+      throw new Error(`Player ${playerId} not found in team ${teamId}`);
+    }
+    
+    return updatedPlayer;
+  }
+
+  async removeCaptain(teamId: string): Promise<void> {
+    await db.update(players)
+      .set({ isCaptain: false })
+      .where(and(eq(players.teamId, teamId), eq(players.isCaptain, true)));
+  }
+
+  async removeViceCaptain(teamId: string): Promise<void> {
+    await db.update(players)
+      .set({ isViceCaptain: false })
+      .where(and(eq(players.teamId, teamId), eq(players.isViceCaptain, true)));
+  }
+
+  async getTeamCaptains(teamId: string): Promise<{ captain?: Player; viceCaptain?: Player }> {
+    const teamPlayers = await this.getPlayersByTeamId(teamId);
+    
+    const captain = teamPlayers.find(player => player.isCaptain);
+    const viceCaptain = teamPlayers.find(player => player.isViceCaptain);
+    
+    return { captain, viceCaptain };
   }
 }
 

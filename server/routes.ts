@@ -549,6 +549,138 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Captain management endpoints
+  app.get('/api/teams/:teamId/captains', async (req, res) => {
+    try {
+      const { teamId } = req.params;
+      
+      const captains = await storage.getTeamCaptains(teamId);
+      
+      res.status(200).json({
+        captain: captains.captain || null,
+        viceCaptain: captains.viceCaptain || null
+      });
+    } catch (error) {
+      console.error("Get captains error:", error);
+      if (error instanceof Error) {
+        res.status(500).json({ message: "Failed to get team captains", error: error.message });
+      } else {
+        res.status(500).json({ message: "Failed to get team captains" });
+      }
+    }
+  });
+
+  app.get('/api/teams/:teamId/players/leadership', async (req, res) => {
+    try {
+      const { teamId } = req.params;
+      
+      const players = await storage.getPlayersByTeamId(teamId);
+      
+      // Sort by leadership attribute for captain selection
+      const leadershipRanked = players.sort((a, b) => b.leadership - a.leadership);
+      
+      res.status(200).json({
+        players: leadershipRanked,
+        count: leadershipRanked.length
+      });
+    } catch (error) {
+      console.error("Get leadership players error:", error);
+      if (error instanceof Error) {
+        res.status(500).json({ message: "Failed to get players for leadership", error: error.message });
+      } else {
+        res.status(500).json({ message: "Failed to get players for leadership" });
+      }
+    }
+  });
+
+  app.post('/api/teams/:teamId/captain', async (req, res) => {
+    try {
+      const { teamId } = req.params;
+      const { playerId } = req.body;
+      
+      if (!playerId) {
+        return res.status(400).json({ message: "Player ID is required" });
+      }
+      
+      const captain = await storage.setCaptain(teamId, playerId);
+      
+      res.status(200).json({
+        message: "Captain appointed successfully",
+        captain
+      });
+    } catch (error) {
+      console.error("Set captain error:", error);
+      if (error instanceof Error) {
+        res.status(500).json({ message: "Failed to set captain", error: error.message });
+      } else {
+        res.status(500).json({ message: "Failed to set captain" });
+      }
+    }
+  });
+
+  app.post('/api/teams/:teamId/vice-captain', async (req, res) => {
+    try {
+      const { teamId } = req.params;
+      const { playerId } = req.body;
+      
+      if (!playerId) {
+        return res.status(400).json({ message: "Player ID is required" });
+      }
+      
+      const viceCaptain = await storage.setViceCaptain(teamId, playerId);
+      
+      res.status(200).json({
+        message: "Vice-captain appointed successfully",
+        viceCaptain
+      });
+    } catch (error) {
+      console.error("Set vice-captain error:", error);
+      if (error instanceof Error) {
+        res.status(500).json({ message: "Failed to set vice-captain", error: error.message });
+      } else {
+        res.status(500).json({ message: "Failed to set vice-captain" });
+      }
+    }
+  });
+
+  app.delete('/api/teams/:teamId/captain', async (req, res) => {
+    try {
+      const { teamId } = req.params;
+      
+      await storage.removeCaptain(teamId);
+      
+      res.status(200).json({
+        message: "Captain removed successfully"
+      });
+    } catch (error) {
+      console.error("Remove captain error:", error);
+      if (error instanceof Error) {
+        res.status(500).json({ message: "Failed to remove captain", error: error.message });
+      } else {
+        res.status(500).json({ message: "Failed to remove captain" });
+      }
+    }
+  });
+
+  app.delete('/api/teams/:teamId/vice-captain', async (req, res) => {
+    try {
+      const { teamId } = req.params;
+      
+      await storage.removeViceCaptain(teamId);
+      
+      res.status(200).json({
+        message: "Vice-captain removed successfully"
+      });
+    } catch (error) {
+      console.error("Remove vice-captain error:", error);
+      if (error instanceof Error) {
+        res.status(500).json({ message: "Failed to remove vice-captain", error: error.message });
+      } else {
+        res.status(500).json({ message: "Failed to remove vice-captain" });
+      }
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
