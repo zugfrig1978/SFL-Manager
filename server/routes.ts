@@ -526,6 +526,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Create user team - ensure colors array is properly set
       const processedUserTeam = {
         ...userTeam,
+        coach: 'You', // User is the coach of their team
+        members: 50000, // Default member count for user team
         colors: userTeam.colors || [], // Keep colors as array for database
         isUserTeam: true,
         userId: user.id
@@ -582,7 +584,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Check if teams exist (need exactly 12 teams for SFL season)
-      const teams = await storage.getTeamsByUserId(user.id);
+      console.log("POST /api/generate-season - querying teams for userId:", userId);
+      const teams = await storage.getTeamsByUserId(userId);
+      console.log("POST /api/generate-season - found teams:", teams.length);
       if (teams.length !== 12) {
         return res.status(400).json({ 
           message: `Need exactly 12 teams for season generation, found ${teams.length}. Generate teams first.` 
@@ -594,7 +598,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         year: 2026,
         currentRound: 1,
         isActive: true,
-        userId: user.id
+        userId: userId
       });
 
       // Generate fixtures using circle method

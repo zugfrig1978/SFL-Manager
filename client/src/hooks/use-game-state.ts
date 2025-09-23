@@ -70,6 +70,17 @@ export function useGameState(userId: string) {
     },
   });
 
+  // Generate season fixtures mutation
+  const generateFixturesMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const response = await apiRequest('POST', '/api/generate-season', { userId });
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/fixtures'] });
+    },
+  });
+
   // Save game state
   const saveGameMutation = useMutation({
     mutationFn: async (data: { saveName: string; gameData: any }) => {
@@ -117,12 +128,17 @@ export function useGameState(userId: string) {
       });
       console.log('useGameState: Teams generated:', teams);
 
+      // Generate fixtures for the season
+      console.log('useGameState: Generating fixtures...');
+      const fixtures = await generateFixturesMutation.mutateAsync(userId);
+      console.log('useGameState: Fixtures generated:', fixtures);
+
       return season;
     } catch (error) {
       console.error('useGameState: Error in startNewSeason:', error);
       throw new Error('Failed to start new season');
     }
-  }, [createSeasonMutation, generateTeamsMutation, userId]);
+  }, [createSeasonMutation, generateTeamsMutation, generateFixturesMutation, userId]);
 
   // Get current game state
   const getCurrentGameState = useCallback((): GameStateData => {
