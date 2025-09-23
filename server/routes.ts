@@ -466,7 +466,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!user) {
         // If user doesn't exist, create with a unique username based on userId
         user = await storage.createUser({
-          id: userId,
           username: `demo-user-${userId.slice(-8)}`, // Use last 8 chars of userId for uniqueness
           password: 'password123'
         });

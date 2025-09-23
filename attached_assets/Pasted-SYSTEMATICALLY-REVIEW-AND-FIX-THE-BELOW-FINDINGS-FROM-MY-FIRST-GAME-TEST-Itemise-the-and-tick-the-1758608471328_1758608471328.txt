@@ -1,0 +1,71 @@
+SYSTEMATICALLY REVIEW AND FIX THE BELOW FINDINGS FROM MY FIRST GAME TEST
+
+Itemise the and tick them off in your final review to me once all are actioned
+
+
+
+
+BUGS FOUND
+
+
+⦁	All tabs other than Dashboard and Team Setup - should be inaccessible UNTIL the user creases their initial team
+⦁	Player profiles have no profile picture
+⦁	Player profiles have years expereince. this is the inagural season of the competition, all players start with zero experience and historical stats
+⦁	Ladder team names are generic for the 11 pre determined ai teams
+⦁	ladder team name does not match name chose at team creation
+⦁	contract page asking user to create your team (after team already created)
+⦁	fixture shows more than 22 home and away games on the calendar
+⦁	calendar show match days outside the stadard satruday matchdays
+⦁	stats buttons on the clubs page do nothing
+⦁	all clubs colours on the clubs page are just white
+⦁	player profiles do not include career games, career goals, career disposals, career awards
+⦁	buttons names simulate next game, team selection, tactics, statistics on the fixture screen do nothing
+⦁	on the fixture page the user cannot tell what the current date is
+⦁	round one matches need to start on Satuday April 4th
+⦁	i was not stopped adn forced to complete the team selection function on a thursday before match
+⦁	i was not forced to watch the use match 
+⦁	after a comleted round the ladder did not update
+⦁	on fixture page Next 5 matches show "Your tem vs Oppositon" not team names
+⦁	on the clubs page the club prfiles do not show the club logos
+⦁	there seems to be a button at the bottom of the menu with not title
+⦁	the trade period container is not needed on the dashbaord
+
+
+INCORRECT CONCEPT UNDERSTANDING
+
+⦁	upon a new game, the new game start date should be March 23rd 2026 
+⦁	on the dashboard the advance day button needs to be in the Menu (as a green button)
+⦁	the game date should be in the container at the very top of the page so it is seen on all pages
+⦁	the weather should be in the container at the very top of the page so it is seen on all pages
+⦁	The teams/Current round/season/Complete containers on the dashboard can be less in height
+⦁	injury notices, tribunal notices round complete notices ladder updates, ect should all appear in the SFL news container
+⦁	the season progress container can be much shorter in height and should move up to a be in a container directly under the top container
+⦁	team setup menu option should disappear once team has been created
+⦁	minimum wage is $125,000 per season
+⦁	on player profiles show all attributes not just best 3
+⦁	minimum contracts are $150,000 for first round draft picks
+⦁	Minimum contracts are $125,000 for draft picks 
+⦁	drafted player contracts are for 2 years
+⦁	11 permenent Ai teams are not using the correct logos (see attched png files)
+⦁	all possible user team mascot choices are not using the correct corrosponding team logo (user team logos png's attached)
+⦁	
+
+
+MISSING FEATURES 
+
+⦁	a landing page for the game before the dashboard page (with new Game and Continue game options) New Game takes you to the dashboard with create team requirement, continue game lets you choose from 3 save states (previous games)
+⦁	request for user to advise a save game name when starting a new game
+⦁	there needs to be an injuries tab in the menu
+⦁	the injury tab needs to be updated at the competition of each round showing any players that got injured including length of injury
+⦁	injury players must be blocked for being able to be selected in the team selection page for the duration of their injury
+⦁	there needs to be an Suspensions tab in the menu
+⦁	the injury tab needs to be updated at the competition of each round showing any players that got reported during the round, what they were reported for and their guilt or innocence
+⦁	user players reported need to be actioned by the user who may review the report and decide if they wish to appeal the report
+⦁	suspended players must be blocked for being able to be selected in the team selection page for the duration of their suspension
+⦁	add an upcoming events container on the dashboard for team selections, next match, start of trade month, draft month, awards night (falling off the list once the event passes)
+⦁	club profiles on the clubs page should show major award winners, premierships, games and goals records holders. (Nil if none of those are won yet)
+⦁	save game and exit game feature in the menu
+⦁	auto save each month
+⦁	finals weeks to be highlights on the calendar (teams TBA)
+⦁	if the game is ever thinking/loading show the spinning thinking animation around the SFL logo (SFL logo png attached)
+

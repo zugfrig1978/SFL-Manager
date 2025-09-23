@@ -5,7 +5,8 @@ import { MobileNav } from '@/components/navigation/mobile-nav';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { getTeamLogo } from '@/lib/team-logos';
 import { 
   Users, 
   MapPin, 
@@ -34,7 +35,7 @@ export default function Clubs() {
   });
 
   const { data: ladder } = useQuery({
-    queryKey: ['/api/seasons', activeSeason?.id, 'ladder'],
+    queryKey: ['/api/ladder', activeSeason?.id],
     enabled: !!activeSeason?.id
   });
 
@@ -102,9 +103,15 @@ export default function Clubs() {
                   <CardHeader className="pb-3">
                     <div className="flex items-center space-x-3">
                       <Avatar className="w-12 h-12">
+                        {getTeamLogo(team.nickname) && (
+                          <AvatarImage 
+                            src={getTeamLogo(team.nickname)!} 
+                            alt={`${team.location} ${team.nickname} logo`}
+                          />
+                        )}
                         <AvatarFallback 
                           className="text-white font-bold text-lg"
-                          style={{ backgroundColor: team.primaryColor }}
+                          style={{ backgroundColor: team.colors?.[0] || '#374151' }}
                         >
                           {team.location?.substring(0, 2).toUpperCase() || 'SF'}
                         </AvatarFallback>
@@ -123,7 +130,7 @@ export default function Clubs() {
                     <div className="flex items-center justify-between">
                       <span className="text-sm text-muted-foreground">Ladder Position</span>
                       <Badge 
-                        variant={position <= 8 ? "default" : "secondary"}
+                        variant={typeof position === 'number' && position <= 8 ? "default" : "secondary"}
                         data-testid={`badge-position-${team.id}`}
                       >
                         {position === '-' ? 'N/A' : `#${position}`}
@@ -175,12 +182,12 @@ export default function Clubs() {
                       <div className="flex space-x-1">
                         <div 
                           className="w-4 h-4 rounded-full border"
-                          style={{ backgroundColor: team.primaryColor }}
+                          style={{ backgroundColor: team.colors?.[0] || '#374151' }}
                           data-testid={`color-primary-${team.id}`}
                         />
                         <div 
                           className="w-4 h-4 rounded-full border"
-                          style={{ backgroundColor: team.secondaryColor }}
+                          style={{ backgroundColor: team.colors?.[1] || '#ffffff' }}
                           data-testid={`color-secondary-${team.id}`}
                         />
                       </div>
