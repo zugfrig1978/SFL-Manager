@@ -1,0 +1,15 @@
+More items to systematically review and repair.
+
+⦁	team logos and team names should show on the ladder page
+⦁	team logos should show on a gameday date in the calendar
+⦁	on the clubs page, user team home ground must match the home ground from team creation
+⦁	on the clubs page the stats button for each club does nothing
+⦁	on the clubs page, clicking an Ai teams squad button navigates tot he user teams squad, no the ai teams squad
+⦁	in the player profile cards, the attribute "Agility" is not needed in the game and can be removed
+⦁	i didn't ask for player profile pictures to be removed, i said they were not showing, now you have replaced them with player initials. Player profile pictures should be built/generated at the point the user generates their initials squad
+⦁	The other 11 ai teams players should also be built/generated when the user team is being generated
+⦁	player attributes in the profile should be in the same order for every player
+⦁	remove the Career Stats header and games goals disposals counts, in its place add a button called career stats. if the button is pressed a pop up table appears showing a excel style table with game by game stats line per match played with kicks, handballs, marks, tackles, hit outs goals (with season tally breaks and total summaries after each season) culminating in a career total at the bottom of the table for each category. the popup will have a close button - all stats int he table will be sourced from completed matches in the game.
+⦁	
+⦁	next tot he Career Stats button will be a Player History button. This shall also be clickable with a small popup window exposing the following, player information - year drafted and draft number picked (show Drafted: 2026 - Pick: Legacy Player for all players who started in the inaugural season, Junior Club (you can randomise the club name but do not use any real AFL team names), Traded details if the player was ever traded, awards for that player- Premierships, club best and fairest, Sherrin medals, Norwich Rising Stars, Ross Faulkner Medals, Burley Medals, All Australian Selections, Hall of Fame Inductions. listing the awards by name and the years the player in question won them (nil if never won). note other career highlights like signing new contracts, becoming captain if applicable. the popup will have a close button- 
+⦁	all player profile cards for players in non user teams should be built in the same way as the user players are built.

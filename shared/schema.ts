@@ -140,6 +140,44 @@ export const playerSeasonStats = pgTable("player_season_stats", {
   bestOnGrounds: integer("best_on_grounds").default(0),
 });
 
+// Injuries system
+export const injuries = pgTable("injuries", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  playerId: varchar("player_id").references(() => players.id).notNull(),
+  seasonId: varchar("season_id").references(() => seasons.id).notNull(),
+  injuryType: text("injury_type").notNull(), // Hamstring, ACL, Concussion, etc.
+  bodyPart: text("body_part").notNull(), // Knee, Shoulder, Head, etc.
+  severity: text("severity").notNull(), // Minor, Moderate, Major
+  estimatedWeeks: integer("estimated_weeks").notNull(), // Recovery time in weeks
+  remainingWeeks: integer("remaining_weeks").notNull(), // Weeks left to recover
+  sustainedInRound: integer("sustained_in_round").notNull(),
+  sustainedDate: timestamp("sustained_date").defaultNow(),
+  expectedReturn: timestamp("expected_return"),
+  actualReturn: timestamp("actual_return"),
+  isActive: boolean("is_active").default(true),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Suspensions system  
+export const suspensions = pgTable("suspensions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  playerId: varchar("player_id").references(() => players.id).notNull(),
+  seasonId: varchar("season_id").references(() => seasons.id).notNull(),
+  reason: text("reason").notNull(), // Striking, Rough Conduct, Misconduct, etc.
+  tribunalGrade: text("tribunal_grade").notNull(), // Careless/Intentional, Low/Medium/High Impact
+  weeks: integer("weeks").notNull(), // Suspension length in weeks
+  remainingWeeks: integer("remaining_weeks").notNull(), // Weeks left to serve
+  sustainedInRound: integer("sustained_in_round").notNull(),
+  suspensionDate: timestamp("suspension_date").defaultNow(),
+  expectedReturn: timestamp("expected_return"),
+  actualReturn: timestamp("actual_return"),
+  isActive: boolean("is_active").default(true),
+  fineAmount: integer("fine_amount").default(0), // Additional financial penalty
+  tribunalNotes: text("tribunal_notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Awards and voting system
 export const awards = pgTable("awards", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -386,10 +424,7 @@ export type SeasonAwardWithDetails = SeasonAward & {
   award: Award;
   winner?: Player;
   team?: Team;
-};
-
-// Relations
-export const playerSeasonStatsRelations = relations(playerSeasonStats, ({ one }) => ({
+};\n\n// Injury and Suspension types\nexport const insertInjurySchema = createInsertSchema(injuries).omit({ id: true, createdAt: true });\nexport type InsertInjury = z.infer<typeof insertInjurySchema>;\nexport type Injury = typeof injuries.$inferSelect;\n\nexport const insertSuspensionSchema = createInsertSchema(suspensions).omit({ id: true, createdAt: true });\nexport type InsertSuspension = z.infer<typeof insertSuspensionSchema>;\nexport type Suspension = typeof suspensions.$inferSelect;\n\nexport type InjuryWithPlayer = Injury & {\n  player: Player;\n};\n\nexport type SuspensionWithPlayer = Suspension & {\n  player: Player;\n};\n\n// Relations\nexport const playerSeasonStatsRelations = relations(playerSeasonStats, ({ one }) => ({
   player: one(players, { fields: [playerSeasonStats.playerId], references: [players.id] }),
   season: one(seasons, { fields: [playerSeasonStats.seasonId], references: [seasons.id] }),
 }));
@@ -448,14 +483,28 @@ export const teamsRelations = relations(teams, ({ one, many }) => ({
   ladderPositions: many(ladderPositions),
 }));
 
-export const playersRelations = relations(players, ({ one }) => ({
+export const playersRelations = relations(players, ({ one, many }) => ({
   team: one(teams, { fields: [players.teamId], references: [teams.id] }),
+  injuries: many(injuries),
+  suspensions: many(suspensions),
+}));
+
+export const injuriesRelations = relations(injuries, ({ one }) => ({
+  player: one(players, { fields: [injuries.playerId], references: [players.id] }),
+  season: one(seasons, { fields: [injuries.seasonId], references: [seasons.id] }),
+}));
+
+export const suspensionsRelations = relations(suspensions, ({ one }) => ({
+  player: one(players, { fields: [suspensions.playerId], references: [players.id] }),
+  season: one(seasons, { fields: [suspensions.seasonId], references: [seasons.id] }),
 }));
 
 export const seasonsRelations = relations(seasons, ({ one, many }) => ({
   user: one(users, { fields: [seasons.userId], references: [users.id] }),
   fixtures: many(fixtures),
   ladderPositions: many(ladderPositions),
+  injuries: many(injuries),
+  suspensions: many(suspensions),
 }));
 
 export const fixturesRelations = relations(fixtures, ({ one }) => ({
