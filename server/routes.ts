@@ -78,7 +78,7 @@ const DEFAULT_USER_ID = 'demo-user-123';
 
 // Helper to get userId with fallback for testing
 function getUserId(req: any): string | null {
-  const userId = req.query.userId || req.headers['x-user-id'] || req.cookies.userId;
+  const userId = req.query?.userId || req.headers?.['x-user-id'] || req.cookies?.userId;
   if (userId) return userId as string;
   
   // Fallback to default for testing/development
@@ -102,6 +102,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const teams = await storage.getTeamsByUserId(userId);
       res.json(teams);
     } catch (error) {
+      console.error("Error fetching teams:", error);
       res.status(500).json({ message: "Failed to fetch teams" });
     }
   });
@@ -121,10 +122,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/teams", async (req, res) => {
     try {
       const validatedData = insertTeamSchema.parse(req.body);
-      const team = await storage.createTeam(validatedData);
-      res.status(201).json(team);
+      
+      // Ensure user exists for development - create default user if needed
+      let user = await storage.getUserByUsername('demo-user');
+      if (!user) {
+        user = await storage.createUser({
+          username: 'demo-user',
+          password: 'password123'
+        });
+      }
+      
+      // Override userId with the ensured user ID
+      const teamData = { ...validatedData, userId: user.id };
+      const team = await storage.createTeam(teamData);
+      
+      // Generate a full 44-player squad for the team
+      const squadData = generateSquad(team.id);
+      
+      // Create all players in the database
+      for (const playerData of squadData) {
+        const validatedPlayerData = insertPlayerSchema.parse(playerData);
+        await storage.createPlayer(validatedPlayerData);
+      }
+      
+      // Return the team with the generated players
+      const teamWithPlayers = await storage.getTeamWithPlayers(team.id);
+      res.status(201).json(teamWithPlayers);
     } catch (error) {
-      res.status(400).json({ message: "Invalid team data" });
+      console.error("Error creating team:", error);
+      if (error instanceof Error) {
+        res.status(400).json({ message: "Invalid team data", details: error.message });
+      } else {
+        res.status(400).json({ message: "Invalid team data" });
+      }
     }
   });
 
