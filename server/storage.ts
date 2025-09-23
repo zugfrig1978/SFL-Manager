@@ -1,5 +1,6 @@
-import { type User, type InsertUser, type Team, type InsertTeam, type Player, type InsertPlayer, type Season, type InsertSeason, type Fixture, type InsertFixture, type LadderPosition, type InsertLadderPosition, type GameState, type InsertGameState, type TeamWithPlayers, type PlayerWithTeam, type FixtureWithTeams, type LadderTeam } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { type User, type InsertUser, type Team, type InsertTeam, type Player, type InsertPlayer, type Season, type InsertSeason, type Fixture, type InsertFixture, type LadderPosition, type InsertLadderPosition, type GameState, type InsertGameState, type TeamWithPlayers, type PlayerWithTeam, type FixtureWithTeams, type LadderTeam, users, teams, players, seasons, fixtures, ladderPositions, gameStates } from "@shared/schema";
+import { db } from "./db";
+import { eq, and, desc } from "drizzle-orm";
 
 export interface IStorage {
   // User management
@@ -51,305 +52,219 @@ export interface IStorage {
   deleteGameState(id: string): Promise<void>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-  private teams: Map<string, Team>;
-  private players: Map<string, Player>;
-  private seasons: Map<string, Season>;
-  private fixtures: Map<string, Fixture>;
-  private ladderPositions: Map<string, LadderPosition>;
-  private gameStates: Map<string, GameState>;
-
-  constructor() {
-    this.users = new Map();
-    this.teams = new Map();
-    this.players = new Map();
-    this.seasons = new Map();
-    this.fixtures = new Map();
-    this.ladderPositions = new Map();
-    this.gameStates = new Map();
-  }
-
+// Database Storage Implementation
+export class DatabaseStorage implements IStorage {
   // User methods
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(user => user.username === username);
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user || undefined;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async createUser(user: InsertUser): Promise<User> {
+    const [newUser] = await db.insert(users).values(user).returning();
+    return newUser;
   }
 
   // Team methods
   async getTeam(id: string): Promise<Team | undefined> {
-    return this.teams.get(id);
+    const [team] = await db.select().from(teams).where(eq(teams.id, id));
+    return team || undefined;
   }
 
   async getTeamWithPlayers(id: string): Promise<TeamWithPlayers | undefined> {
-    const team = this.teams.get(id);
+    const team = await this.getTeam(id);
     if (!team) return undefined;
-
-    const players = Array.from(this.players.values()).filter(player => player.teamId === id);
-    return { ...team, players };
+    
+    const teamPlayers = await this.getPlayersByTeamId(id);
+    return { ...team, players: teamPlayers };
   }
 
   async getTeamsByUserId(userId: string): Promise<Team[]> {
-    return Array.from(this.teams.values()).filter(team => team.userId === userId);
+    return await db.select().from(teams).where(eq(teams.userId, userId));
   }
 
-  async createTeam(insertTeam: InsertTeam): Promise<Team> {
-    const id = randomUUID();
-    const team: Team = { 
-      ...insertTeam, 
-      id, 
-      createdAt: new Date(),
-      userId: insertTeam.userId || null,
-      logo: insertTeam.logo || null,
-      emoji: insertTeam.emoji || null,
-      isUserTeam: insertTeam.isUserTeam || false
-    };
-    this.teams.set(id, team);
-    return team;
+  async createTeam(team: InsertTeam): Promise<Team> {
+    const [newTeam] = await db.insert(teams).values(team).returning();
+    return newTeam;
   }
 
-  async updateTeam(id: string, teamUpdate: Partial<InsertTeam>): Promise<Team> {
-    const team = this.teams.get(id);
-    if (!team) throw new Error('Team not found');
-
-    const updatedTeam = { ...team, ...teamUpdate };
-    this.teams.set(id, updatedTeam);
+  async updateTeam(id: string, team: Partial<InsertTeam>): Promise<Team> {
+    const [updatedTeam] = await db.update(teams).set(team).where(eq(teams.id, id)).returning();
     return updatedTeam;
   }
 
   async deleteTeam(id: string): Promise<void> {
-    this.teams.delete(id);
-    // Also delete all players in this team
-    Array.from(this.players.values())
-      .filter(player => player.teamId === id)
-      .forEach(player => this.players.delete(player.id));
+    await db.delete(teams).where(eq(teams.id, id));
   }
 
   // Player methods
   async getPlayer(id: string): Promise<Player | undefined> {
-    return this.players.get(id);
+    const [player] = await db.select().from(players).where(eq(players.id, id));
+    return player || undefined;
   }
 
   async getPlayerWithTeam(id: string): Promise<PlayerWithTeam | undefined> {
-    const player = this.players.get(id);
+    const player = await this.getPlayer(id);
     if (!player) return undefined;
-
-    const team = this.teams.get(player.teamId);
+    
+    const team = await this.getTeam(player.teamId);
     if (!team) return undefined;
-
+    
     return { ...player, team };
   }
 
   async getPlayersByTeamId(teamId: string): Promise<Player[]> {
-    return Array.from(this.players.values()).filter(player => player.teamId === teamId);
+    return await db.select().from(players).where(eq(players.teamId, teamId));
   }
 
-  async createPlayer(insertPlayer: InsertPlayer): Promise<Player> {
-    const id = randomUUID();
-    const player: Player = { 
-      ...insertPlayer, 
-      id, 
-      createdAt: new Date(),
-      experience: insertPlayer.experience || 0,
-      portraitData: insertPlayer.portraitData || null,
-      isCaptain: insertPlayer.isCaptain || false,
-      isViceCaptain: insertPlayer.isViceCaptain || false
-    };
-    this.players.set(id, player);
-    return player;
+  async createPlayer(player: InsertPlayer): Promise<Player> {
+    const [newPlayer] = await db.insert(players).values(player).returning();
+    return newPlayer;
   }
 
-  async updatePlayer(id: string, playerUpdate: Partial<InsertPlayer>): Promise<Player> {
-    const player = this.players.get(id);
-    if (!player) throw new Error('Player not found');
-
-    const updatedPlayer = { ...player, ...playerUpdate };
-    this.players.set(id, updatedPlayer);
+  async updatePlayer(id: string, player: Partial<InsertPlayer>): Promise<Player> {
+    const [updatedPlayer] = await db.update(players).set(player).where(eq(players.id, id)).returning();
     return updatedPlayer;
   }
 
   async deletePlayer(id: string): Promise<void> {
-    this.players.delete(id);
+    await db.delete(players).where(eq(players.id, id));
   }
 
   // Season methods
   async getSeason(id: string): Promise<Season | undefined> {
-    return this.seasons.get(id);
+    const [season] = await db.select().from(seasons).where(eq(seasons.id, id));
+    return season || undefined;
   }
 
   async getActiveSeasonByUserId(userId: string): Promise<Season | undefined> {
-    return Array.from(this.seasons.values())
-      .find(season => season.userId === userId && season.isActive);
+    const [season] = await db.select().from(seasons)
+      .where(and(eq(seasons.userId, userId), eq(seasons.isActive, true)));
+    return season || undefined;
   }
 
-  async createSeason(insertSeason: InsertSeason): Promise<Season> {
-    const id = randomUUID();
-    const season: Season = { 
-      ...insertSeason, 
-      id, 
-      createdAt: new Date(),
-      currentRound: insertSeason.currentRound || 1,
-      isActive: insertSeason.isActive !== false
-    };
-    this.seasons.set(id, season);
-    return season;
+  async createSeason(season: InsertSeason): Promise<Season> {
+    const [newSeason] = await db.insert(seasons).values(season).returning();
+    return newSeason;
   }
 
-  async updateSeason(id: string, seasonUpdate: Partial<InsertSeason>): Promise<Season> {
-    const season = this.seasons.get(id);
-    if (!season) throw new Error('Season not found');
-
-    const updatedSeason = { ...season, ...seasonUpdate };
-    this.seasons.set(id, updatedSeason);
+  async updateSeason(id: string, season: Partial<InsertSeason>): Promise<Season> {
+    const [updatedSeason] = await db.update(seasons).set(season).where(eq(seasons.id, id)).returning();
     return updatedSeason;
   }
 
   // Fixture methods
   async getFixture(id: string): Promise<Fixture | undefined> {
-    return this.fixtures.get(id);
+    const [fixture] = await db.select().from(fixtures).where(eq(fixtures.id, id));
+    return fixture || undefined;
   }
 
   async getFixtureWithTeams(id: string): Promise<FixtureWithTeams | undefined> {
-    const fixture = this.fixtures.get(id);
+    const fixture = await this.getFixture(id);
     if (!fixture) return undefined;
-
-    const homeTeam = this.teams.get(fixture.homeTeamId);
-    const awayTeam = this.teams.get(fixture.awayTeamId);
+    
+    const homeTeam = await this.getTeam(fixture.homeTeamId);
+    const awayTeam = await this.getTeam(fixture.awayTeamId);
     
     if (!homeTeam || !awayTeam) return undefined;
-
+    
     return { ...fixture, homeTeam, awayTeam };
   }
 
   async getFixturesBySeasonId(seasonId: string): Promise<Fixture[]> {
-    return Array.from(this.fixtures.values()).filter(fixture => fixture.seasonId === seasonId);
+    return await db.select().from(fixtures).where(eq(fixtures.seasonId, seasonId));
   }
 
   async getFixturesByRound(seasonId: string, round: number): Promise<FixtureWithTeams[]> {
-    const fixtures = Array.from(this.fixtures.values())
-      .filter(fixture => fixture.seasonId === seasonId && fixture.round === round);
-
+    const roundFixtures = await db.select().from(fixtures)
+      .where(and(eq(fixtures.seasonId, seasonId), eq(fixtures.round, round)));
+    
     const fixturesWithTeams: FixtureWithTeams[] = [];
-    for (const fixture of fixtures) {
-      const homeTeam = this.teams.get(fixture.homeTeamId);
-      const awayTeam = this.teams.get(fixture.awayTeamId);
+    for (const fixture of roundFixtures) {
+      const homeTeam = await this.getTeam(fixture.homeTeamId);
+      const awayTeam = await this.getTeam(fixture.awayTeamId);
       
       if (homeTeam && awayTeam) {
         fixturesWithTeams.push({ ...fixture, homeTeam, awayTeam });
       }
     }
-
+    
     return fixturesWithTeams;
   }
 
-  async createFixture(insertFixture: InsertFixture): Promise<Fixture> {
-    const id = randomUUID();
-    const fixture: Fixture = { 
-      ...insertFixture, 
-      id,
-      homeScore: insertFixture.homeScore || null,
-      awayScore: insertFixture.awayScore || null,
-      isCompleted: insertFixture.isCompleted || false,
-      weather: insertFixture.weather || null,
-      matchData: insertFixture.matchData || null,
-      scheduledDate: insertFixture.scheduledDate || null,
-      completedAt: insertFixture.completedAt || null
-    };
-    this.fixtures.set(id, fixture);
-    return fixture;
+  async createFixture(fixture: InsertFixture): Promise<Fixture> {
+    const [newFixture] = await db.insert(fixtures).values(fixture).returning();
+    return newFixture;
   }
 
-  async updateFixture(id: string, fixtureUpdate: Partial<InsertFixture>): Promise<Fixture> {
-    const fixture = this.fixtures.get(id);
-    if (!fixture) throw new Error('Fixture not found');
-
-    const updatedFixture = { ...fixture, ...fixtureUpdate };
-    this.fixtures.set(id, updatedFixture);
+  async updateFixture(id: string, fixture: Partial<InsertFixture>): Promise<Fixture> {
+    const [updatedFixture] = await db.update(fixtures).set(fixture).where(eq(fixtures.id, id)).returning();
     return updatedFixture;
   }
 
   // Ladder methods
   async getLadderPosition(seasonId: string, teamId: string): Promise<LadderPosition | undefined> {
-    return Array.from(this.ladderPositions.values())
-      .find(pos => pos.seasonId === seasonId && pos.teamId === teamId);
+    const [position] = await db.select().from(ladderPositions)
+      .where(and(eq(ladderPositions.seasonId, seasonId), eq(ladderPositions.teamId, teamId)));
+    return position || undefined;
   }
 
   async getLadderBySeasonId(seasonId: string): Promise<LadderTeam[]> {
-    const positions = Array.from(this.ladderPositions.values())
-      .filter(pos => pos.seasonId === seasonId)
-      .sort((a, b) => {
-        // Sort by points descending, then by percentage descending
-        if (a.points !== b.points) return b.points - a.points;
-        return b.percentage - a.percentage;
-      });
-
+    const positions = await db.select().from(ladderPositions)
+      .where(eq(ladderPositions.seasonId, seasonId))
+      .orderBy(desc(ladderPositions.points), desc(ladderPositions.percentage));
+    
     const ladderTeams: LadderTeam[] = [];
     for (const position of positions) {
-      const team = this.teams.get(position.teamId);
+      const team = await this.getTeam(position.teamId);
       if (team) {
         ladderTeams.push({ ...team, ...position });
       }
     }
-
+    
     return ladderTeams;
   }
 
-  async createLadderPosition(insertPosition: InsertLadderPosition): Promise<LadderPosition> {
-    const id = randomUUID();
-    const position: LadderPosition = { ...insertPosition, id };
-    this.ladderPositions.set(id, position);
-    return position;
+  async createLadderPosition(position: InsertLadderPosition): Promise<LadderPosition> {
+    const [newPosition] = await db.insert(ladderPositions).values(position).returning();
+    return newPosition;
   }
 
-  async updateLadderPosition(seasonId: string, teamId: string, positionUpdate: Partial<InsertLadderPosition>): Promise<LadderPosition> {
-    const position = Array.from(this.ladderPositions.values())
-      .find(pos => pos.seasonId === seasonId && pos.teamId === teamId);
-    
-    if (!position) throw new Error('Ladder position not found');
-
-    const updatedPosition = { ...position, ...positionUpdate };
-    this.ladderPositions.set(position.id, updatedPosition);
+  async updateLadderPosition(seasonId: string, teamId: string, position: Partial<InsertLadderPosition>): Promise<LadderPosition> {
+    const [updatedPosition] = await db.update(ladderPositions).set(position)
+      .where(and(eq(ladderPositions.seasonId, seasonId), eq(ladderPositions.teamId, teamId)))
+      .returning();
     return updatedPosition;
   }
 
   // Game state methods
   async getGameState(id: string): Promise<GameState | undefined> {
-    return this.gameStates.get(id);
+    const [gameState] = await db.select().from(gameStates).where(eq(gameStates.id, id));
+    return gameState || undefined;
   }
 
   async getGameStatesByUserId(userId: string): Promise<GameState[]> {
-    return Array.from(this.gameStates.values()).filter(state => state.userId === userId);
+    return await db.select().from(gameStates).where(eq(gameStates.userId, userId));
   }
 
-  async createGameState(insertGameState: InsertGameState): Promise<GameState> {
-    const id = randomUUID();
-    const gameState: GameState = { ...insertGameState, id, lastSaved: new Date() };
-    this.gameStates.set(id, gameState);
-    return gameState;
+  async createGameState(gameState: InsertGameState): Promise<GameState> {
+    const [newGameState] = await db.insert(gameStates).values(gameState).returning();
+    return newGameState;
   }
 
-  async updateGameState(id: string, gameStateUpdate: Partial<InsertGameState>): Promise<GameState> {
-    const gameState = this.gameStates.get(id);
-    if (!gameState) throw new Error('Game state not found');
-
-    const updatedGameState = { ...gameState, ...gameStateUpdate, lastSaved: new Date() };
-    this.gameStates.set(id, updatedGameState);
+  async updateGameState(id: string, gameState: Partial<InsertGameState>): Promise<GameState> {
+    const [updatedGameState] = await db.update(gameStates).set(gameState).where(eq(gameStates.id, id)).returning();
     return updatedGameState;
   }
 
   async deleteGameState(id: string): Promise<void> {
-    this.gameStates.delete(id);
+    await db.delete(gameStates).where(eq(gameStates.id, id));
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

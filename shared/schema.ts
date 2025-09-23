@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, relations } from "drizzle-orm";
 import { pgTable, text, varchar, integer, real, boolean, jsonb, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -178,3 +178,43 @@ export type FixtureWithTeams = Fixture & {
 };
 
 export type LadderTeam = Team & LadderPosition;
+
+// Relations
+export const usersRelations = relations(users, ({ many }) => ({
+  teams: many(teams),
+  seasons: many(seasons),
+  gameStates: many(gameStates),
+}));
+
+export const teamsRelations = relations(teams, ({ one, many }) => ({
+  user: one(users, { fields: [teams.userId], references: [users.id] }),
+  players: many(players),
+  homeFixtures: many(fixtures, { relationName: "homeTeam" }),
+  awayFixtures: many(fixtures, { relationName: "awayTeam" }),
+  ladderPositions: many(ladderPositions),
+}));
+
+export const playersRelations = relations(players, ({ one }) => ({
+  team: one(teams, { fields: [players.teamId], references: [teams.id] }),
+}));
+
+export const seasonsRelations = relations(seasons, ({ one, many }) => ({
+  user: one(users, { fields: [seasons.userId], references: [users.id] }),
+  fixtures: many(fixtures),
+  ladderPositions: many(ladderPositions),
+}));
+
+export const fixturesRelations = relations(fixtures, ({ one }) => ({
+  season: one(seasons, { fields: [fixtures.seasonId], references: [seasons.id] }),
+  homeTeam: one(teams, { fields: [fixtures.homeTeamId], references: [teams.id], relationName: "homeTeam" }),
+  awayTeam: one(teams, { fields: [fixtures.awayTeamId], references: [teams.id], relationName: "awayTeam" }),
+}));
+
+export const ladderPositionsRelations = relations(ladderPositions, ({ one }) => ({
+  season: one(seasons, { fields: [ladderPositions.seasonId], references: [seasons.id] }),
+  team: one(teams, { fields: [ladderPositions.teamId], references: [teams.id] }),
+}));
+
+export const gameStatesRelations = relations(gameStates, ({ one }) => ({
+  user: one(users, { fields: [gameStates.userId], references: [users.id] }),
+}));
