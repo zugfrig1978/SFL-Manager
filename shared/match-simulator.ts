@@ -21,6 +21,14 @@ export interface PlayerMatchStats {
   hitouts: number;
   disposals: number;
   fantasy: number;
+  rating: number; // 0-10 match rating for award calculations
+  brownlowVotes: 0 | 1 | 2 | 3; // Brownlow votes earned this match
+  bestOnGround: boolean; // For Norm Smith and club awards
+  contestedPossessions: number;
+  uncontested: number;
+  clangers: number;
+  rebounds: number;
+  intercepts: number;
 }
 
 export interface TeamMatchStats {
@@ -44,6 +52,13 @@ export interface MatchResult {
   margin: number;
   attendance: number;
   weather: string;
+  brownlowVotes: {
+    threeVotes: PlayerMatchStats;
+    twoVotes: PlayerMatchStats;
+    oneVotes: PlayerMatchStats;
+  };
+  bestOnGround: PlayerMatchStats;
+  isGrandFinal: boolean;
 }
 
 // AFL position groupings for tactical simulation
@@ -91,15 +106,21 @@ export class MatchSimulator {
     homeStats.totalScore = homeStats.goals * 6 + homeStats.behinds;
     awayStats.totalScore = awayStats.goals * 6 + awayStats.behinds;
 
-    // Calculate disposals for all players
+    // Calculate disposals and ratings for all players
     homeStats.players.forEach(player => {
       player.disposals = player.kicks + player.handballs;
       player.fantasy = this.calculateFantasyScore(player);
+      player.rating = this.calculatePlayerRating(player);
     });
     awayStats.players.forEach(player => {
       player.disposals = player.kicks + player.handballs;
       player.fantasy = this.calculateFantasyScore(player);
+      player.rating = this.calculatePlayerRating(player);
     });
+
+    // Calculate Brownlow votes and best on ground
+    const brownlowVotes = this.calculateBrownlowVotes(homeStats, awayStats);
+    const bestOnGround = this.determineBestOnGround(homeStats, awayStats);
 
     // Determine winner
     let winner: 'home' | 'away' | 'draw';
@@ -126,7 +147,10 @@ export class MatchSimulator {
       winner,
       margin,
       attendance: Math.max(attendance, 15000), // Minimum attendance
-      weather: this.weather
+      weather: this.weather,
+      brownlowVotes,
+      bestOnGround,
+      isGrandFinal: false // Set by caller for grand finals
     };
   }
 
@@ -157,7 +181,15 @@ export class MatchSimulator {
       tackles: 0,
       hitouts: 0,
       disposals: 0,
-      fantasy: 0
+      fantasy: 0,
+      rating: 5.0, // Start with base rating
+      brownlowVotes: 0,
+      bestOnGround: false,
+      contestedPossessions: 0,
+      uncontested: 0,
+      clangers: 0,
+      rebounds: 0,
+      intercepts: 0
     };
   }
 
@@ -368,5 +400,79 @@ export class MatchSimulator {
       minute,
       description
     });
+  }
+
+  private calculatePlayerRating(playerStats: PlayerMatchStats): number {
+    // Calculate a 0-10 rating based on performance
+    let rating = 5.0; // Base rating
+
+    // Goals heavily influence rating
+    rating += playerStats.goals * 0.8;
+    
+    // Disposals contribution (scaled)
+    rating += Math.min(2.0, playerStats.disposals * 0.05);
+    
+    // Marks contribution
+    rating += Math.min(1.5, playerStats.marks * 0.15);
+    
+    // Tackles contribution
+    rating += Math.min(1.5, playerStats.tackles * 0.2);
+    
+    // Fantasy score influence (scaled down)
+    rating += Math.min(1.0, playerStats.fantasy * 0.01);
+
+    // Ensure rating is between 0 and 10
+    return Math.max(0, Math.min(10, rating));
+  }
+
+  private calculateBrownlowVotes(homeStats: TeamMatchStats, awayStats: TeamMatchStats): {
+    threeVotes: PlayerMatchStats;
+    twoVotes: PlayerMatchStats;
+    oneVotes: PlayerMatchStats;
+  } {
+    // Combine all players and sort by rating
+    const allPlayers = [...homeStats.players, ...awayStats.players];
+    allPlayers.sort((a, b) => b.rating - a.rating);
+
+    // Assign votes (must be from different teams for 3-2-1)
+    const threeVotes = allPlayers[0];
+    threeVotes.brownlowVotes = 3;
+
+    // Find second best from different team if possible
+    let twoVotes = allPlayers[1];
+    let oneVotes = allPlayers[2];
+
+    // Check if we need to adjust for team diversity
+    const teams = [
+      homeStats.players.some(p => p.playerId === threeVotes.playerId) ? 'home' : 'away'
+    ];
+
+    for (let i = 1; i < allPlayers.length; i++) {
+      const player = allPlayers[i];
+      const team = homeStats.players.some(p => p.playerId === player.playerId) ? 'home' : 'away';
+      
+      if (!teams.includes(team)) {
+        if (!twoVotes.brownlowVotes) {
+          twoVotes = player;
+          twoVotes.brownlowVotes = 2;
+          teams.push(team);
+        } else if (!oneVotes.brownlowVotes) {
+          oneVotes = player;
+          oneVotes.brownlowVotes = 1;
+          break;
+        }
+      }
+    }
+
+    return { threeVotes, twoVotes, oneVotes };
+  }
+
+  private determineBestOnGround(homeStats: TeamMatchStats, awayStats: TeamMatchStats): PlayerMatchStats {
+    const allPlayers = [...homeStats.players, ...awayStats.players];
+    const bestPlayer = allPlayers.reduce((best, current) => 
+      current.rating > best.rating ? current : best
+    );
+    bestPlayer.bestOnGround = true;
+    return bestPlayer;
   }
 }

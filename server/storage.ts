@@ -1,4 +1,4 @@
-import { type User, type InsertUser, type Team, type InsertTeam, type Player, type InsertPlayer, type Season, type InsertSeason, type Fixture, type InsertFixture, type LadderPosition, type InsertLadderPosition, type GameState, type InsertGameState, type TeamWithPlayers, type PlayerWithTeam, type FixtureWithTeams, type LadderTeam, users, teams, players, seasons, fixtures, ladderPositions, gameStates } from "@shared/schema";
+import { type User, type InsertUser, type Team, type InsertTeam, type Player, type InsertPlayer, type Season, type InsertSeason, type Fixture, type InsertFixture, type LadderPosition, type InsertLadderPosition, type GameState, type InsertGameState, type TeamWithPlayers, type PlayerWithTeam, type FixtureWithTeams, type LadderTeam, type PlayerSeasonStats, type InsertPlayerSeasonStats, type Award, type InsertAward, type AwardVote, type InsertAwardVote, type SeasonAward, type InsertSeasonAward, type PlayerWithStats, type SeasonAwardWithDetails, users, teams, players, seasons, fixtures, ladderPositions, gameStates, playerSeasonStats, awards, awardVotes, seasonAwards } from "@shared/schema";
 import { MatchSimulator, type MatchResult } from "@shared/match-simulator";
 import { db } from "./db";
 import { eq, and, desc, sql } from "drizzle-orm";
@@ -62,6 +62,40 @@ export interface IStorage {
   createGameState(gameState: InsertGameState): Promise<GameState>;
   updateGameState(id: string, gameState: Partial<InsertGameState>): Promise<GameState>;
   deleteGameState(id: string): Promise<void>;
+  
+  // Award management
+  getAward(id: string): Promise<Award | undefined>;
+  getActiveAwards(): Promise<Award[]>;
+  createAward(award: InsertAward): Promise<Award>;
+  updateAward(id: string, award: Partial<InsertAward>): Promise<Award>;
+  
+  // Player season stats
+  getPlayerSeasonStats(playerId: string, seasonId: string): Promise<PlayerSeasonStats | undefined>;
+  getPlayerSeasonStatsBySeasonId(seasonId: string): Promise<PlayerSeasonStats[]>;
+  createPlayerSeasonStats(stats: InsertPlayerSeasonStats): Promise<PlayerSeasonStats>;
+  updatePlayerSeasonStats(playerId: string, seasonId: string, stats: Partial<InsertPlayerSeasonStats>): Promise<PlayerSeasonStats>;
+  
+  // Award votes
+  createAwardVote(vote: InsertAwardVote): Promise<AwardVote>;
+  getAwardVotesByFixture(fixtureId: string): Promise<AwardVote[]>;
+  getBrownlowVotesBySeasonAndPlayer(seasonId: string, playerId: string): Promise<number>;
+  
+  // Season awards
+  getSeasonAward(seasonId: string, awardId: string): Promise<SeasonAward | undefined>;
+  getSeasonAwardsBySeasonId(seasonId: string): Promise<SeasonAwardWithDetails[]>;
+  createSeasonAward(award: InsertSeasonAward): Promise<SeasonAward>;
+  updateSeasonAward(id: string, award: Partial<InsertSeasonAward>): Promise<SeasonAward>;
+  
+  // Award calculations
+  calculateBrownlowWinner(seasonId: string): Promise<PlayerWithStats | null>;
+  calculateColemanWinner(seasonId: string): Promise<PlayerWithStats | null>;
+  calculateRisingStarCandidates(seasonId: string): Promise<PlayerWithStats[]>;
+  calculateClubBestAndFairest(seasonId: string, teamId: string): Promise<PlayerWithStats | null>;
+  calculateAllAustralianTeam(seasonId: string): Promise<Record<string, PlayerWithStats>>;
+  
+  // Award initialization
+  initializeStandardAwards(): Promise<Award[]>;
+  processMatchForAwards(fixtureId: string, matchResult: any): Promise<void>;
 }
 
 // Database Storage Implementation
@@ -316,6 +350,9 @@ export class DatabaseStorage implements IStorage {
     // Update ladder positions
     await this.updateLadderAfterMatch(fixture.seasonId, fixture.homeTeamId, fixture.awayTeamId, result);
 
+    // Process match for awards (Brownlow votes, player stats, etc.)
+    await this.processMatchForAwards(fixtureId, result);
+
     // Return the updated fixture with teams
     const completeFixture = await this.getFixtureWithTeams(fixtureId);
     if (!completeFixture) {
@@ -474,6 +511,358 @@ export class DatabaseStorage implements IStorage {
     const viceCaptain = teamPlayers.find(player => player.isViceCaptain);
     
     return { captain, viceCaptain };
+  }
+
+  // Award management methods
+  async getAward(id: string): Promise<Award | undefined> {
+    const [award] = await db.select().from(awards).where(eq(awards.id, id));
+    return award || undefined;
+  }
+
+  async getActiveAwards(): Promise<Award[]> {
+    return await db.select().from(awards).where(eq(awards.isActive, true));
+  }
+
+  async createAward(award: InsertAward): Promise<Award> {
+    const [newAward] = await db.insert(awards).values(award).returning();
+    return newAward;
+  }
+
+  async updateAward(id: string, award: Partial<InsertAward>): Promise<Award> {
+    const [updatedAward] = await db.update(awards).set(award).where(eq(awards.id, id)).returning();
+    return updatedAward;
+  }
+
+  // Player season stats methods
+  async getPlayerSeasonStats(playerId: string, seasonId: string): Promise<PlayerSeasonStats | undefined> {
+    const [stats] = await db.select().from(playerSeasonStats)
+      .where(and(eq(playerSeasonStats.playerId, playerId), eq(playerSeasonStats.seasonId, seasonId)));
+    return stats || undefined;
+  }
+
+  async getPlayerSeasonStatsBySeasonId(seasonId: string): Promise<PlayerSeasonStats[]> {
+    return await db.select().from(playerSeasonStats).where(eq(playerSeasonStats.seasonId, seasonId));
+  }
+
+  async createPlayerSeasonStats(stats: InsertPlayerSeasonStats): Promise<PlayerSeasonStats> {
+    const [newStats] = await db.insert(playerSeasonStats).values(stats).returning();
+    return newStats;
+  }
+
+  async updatePlayerSeasonStats(playerId: string, seasonId: string, stats: Partial<InsertPlayerSeasonStats>): Promise<PlayerSeasonStats> {
+    const [updatedStats] = await db.update(playerSeasonStats)
+      .set(stats)
+      .where(and(eq(playerSeasonStats.playerId, playerId), eq(playerSeasonStats.seasonId, seasonId)))
+      .returning();
+    return updatedStats;
+  }
+
+  // Award votes methods
+  async createAwardVote(vote: InsertAwardVote): Promise<AwardVote> {
+    const [newVote] = await db.insert(awardVotes).values(vote).returning();
+    return newVote;
+  }
+
+  async getAwardVotesByFixture(fixtureId: string): Promise<AwardVote[]> {
+    return await db.select().from(awardVotes).where(eq(awardVotes.fixtureId, fixtureId));
+  }
+
+  async getBrownlowVotesBySeasonAndPlayer(seasonId: string, playerId: string): Promise<number> {
+    const result = await db.select({ totalVotes: sql<number>`SUM(${awardVotes.votes})` })
+      .from(awardVotes)
+      .innerJoin(fixtures, eq(awardVotes.fixtureId, fixtures.id))
+      .where(and(
+        eq(fixtures.seasonId, seasonId),
+        eq(awardVotes.playerId, playerId),
+        eq(awardVotes.awardType, 'brownlow')
+      ));
+    return result[0]?.totalVotes || 0;
+  }
+
+  // Season awards methods
+  async getSeasonAward(seasonId: string, awardId: string): Promise<SeasonAward | undefined> {
+    const [award] = await db.select().from(seasonAwards)
+      .where(and(eq(seasonAwards.seasonId, seasonId), eq(seasonAwards.awardId, awardId)));
+    return award || undefined;
+  }
+
+  async getSeasonAwardsBySeasonId(seasonId: string): Promise<SeasonAwardWithDetails[]> {
+    const results = await db.select()
+      .from(seasonAwards)
+      .innerJoin(awards, eq(seasonAwards.awardId, awards.id))
+      .leftJoin(players, eq(seasonAwards.winnerId, players.id))
+      .leftJoin(teams, eq(seasonAwards.teamId, teams.id))
+      .where(eq(seasonAwards.seasonId, seasonId));
+
+    return results.map(result => ({
+      ...result.season_awards,
+      award: result.awards,
+      winner: result.players || undefined,
+      team: result.teams || undefined
+    }));
+  }
+
+  async createSeasonAward(award: InsertSeasonAward): Promise<SeasonAward> {
+    const [newAward] = await db.insert(seasonAwards).values(award).returning();
+    return newAward;
+  }
+
+  async updateSeasonAward(id: string, award: Partial<InsertSeasonAward>): Promise<SeasonAward> {
+    const [updatedAward] = await db.update(seasonAwards).set(award).where(eq(seasonAwards.id, id)).returning();
+    return updatedAward;
+  }
+
+  // Award calculation methods
+  async calculateBrownlowWinner(seasonId: string): Promise<PlayerWithStats | null> {
+    const voteTotals = await db.select({
+      playerId: awardVotes.playerId,
+      totalVotes: sql<number>`SUM(${awardVotes.votes})`,
+      playerFirstName: players.firstName,
+      playerLastName: players.lastName
+    })
+    .from(awardVotes)
+    .innerJoin(fixtures, eq(awardVotes.fixtureId, fixtures.id))
+    .innerJoin(players, eq(awardVotes.playerId, players.id))
+    .where(and(
+      eq(fixtures.seasonId, seasonId),
+      eq(awardVotes.awardType, 'brownlow')
+    ))
+    .groupBy(awardVotes.playerId, players.firstName, players.lastName)
+    .orderBy(desc(sql<number>`SUM(${awardVotes.votes})`));
+
+    if (voteTotals.length === 0) return null;
+
+    const winner = voteTotals[0];
+    const player = await this.getPlayer(winner.playerId);
+    const stats = await this.getPlayerSeasonStats(winner.playerId, seasonId);
+    
+    if (!player) return null;
+
+    return {
+      ...player,
+      seasonStats: stats,
+      totalVotes: winner.totalVotes
+    };
+  }
+
+  async calculateColemanWinner(seasonId: string): Promise<PlayerWithStats | null> {
+    const goalStats = await db.select()
+      .from(playerSeasonStats)
+      .innerJoin(players, eq(playerSeasonStats.playerId, players.id))
+      .where(eq(playerSeasonStats.seasonId, seasonId))
+      .orderBy(desc(playerSeasonStats.goals));
+
+    if (goalStats.length === 0) return null;
+
+    const winner = goalStats[0];
+    return {
+      ...winner.players,
+      seasonStats: winner.player_season_stats,
+      totalVotes: undefined
+    };
+  }
+
+  async calculateRisingStarCandidates(seasonId: string): Promise<PlayerWithStats[]> {
+    const candidates = await db.select()
+      .from(playerSeasonStats)
+      .innerJoin(players, eq(playerSeasonStats.playerId, players.id))
+      .where(and(
+        eq(playerSeasonStats.seasonId, seasonId),
+        sql`${players.age} <= 21`,
+        sql`${players.experience} < 10`,
+        sql`${playerSeasonStats.games} > 0`
+      ))
+      .orderBy(desc(playerSeasonStats.averageRating));
+
+    return candidates.map(result => ({
+      ...result.players,
+      seasonStats: result.player_season_stats,
+      totalVotes: undefined
+    }));
+  }
+
+  async calculateClubBestAndFairest(seasonId: string, teamId: string): Promise<PlayerWithStats | null> {
+    const clubStats = await db.select()
+      .from(playerSeasonStats)
+      .innerJoin(players, eq(playerSeasonStats.playerId, players.id))
+      .where(and(
+        eq(playerSeasonStats.seasonId, seasonId),
+        eq(players.teamId, teamId)
+      ))
+      .orderBy(desc(playerSeasonStats.averageRating));
+
+    if (clubStats.length === 0) return null;
+
+    const winner = clubStats[0];
+    return {
+      ...winner.players,
+      seasonStats: winner.player_season_stats,
+      totalVotes: undefined
+    };
+  }
+
+  async calculateAllAustralianTeam(seasonId: string): Promise<Record<string, PlayerWithStats>> {
+    const positions = [
+      'Full Back', 'Back Pocket', 'Half-Back',
+      'Wing', 'Centre', 'Midfield',
+      'Half-Forward', 'Centre Half-Forward', 'Forward Pocket', 'Full Forward',
+      'Ruck', 'Rover', 'Ruck-Rover'
+    ];
+
+    const team: Record<string, PlayerWithStats> = {};
+
+    for (const position of positions) {
+      const positionStats = await db.select()
+        .from(playerSeasonStats)
+        .innerJoin(players, eq(playerSeasonStats.playerId, players.id))
+        .where(and(
+          eq(playerSeasonStats.seasonId, seasonId),
+          eq(players.position, position)
+        ))
+        .orderBy(desc(playerSeasonStats.averageRating));
+
+      if (positionStats.length > 0) {
+        const winner = positionStats[0];
+        team[position] = {
+          ...winner.players,
+          seasonStats: winner.player_season_stats,
+          totalVotes: undefined
+        };
+      }
+    }
+
+    return team;
+  }
+
+  // Award initialization
+  async initializeStandardAwards(): Promise<Award[]> {
+    const standardAwards = [
+      {
+        name: 'Brownlow Medal',
+        description: 'Best and fairest player as voted by umpires',
+        category: 'individual'
+      },
+      {
+        name: 'Coleman Medal',
+        description: 'Leading goal scorer for the season',
+        category: 'individual'
+      },
+      {
+        name: 'Rising Star Award',
+        description: 'Best young player under 21 with less than 10 games experience',
+        category: 'individual'
+      },
+      {
+        name: 'Club Best & Fairest',
+        description: 'Best player for each individual club',
+        category: 'club'
+      },
+      {
+        name: 'Norm Smith Medal',
+        description: 'Best player in the Grand Final',
+        category: 'individual'
+      },
+      {
+        name: 'All-Australian Team',
+        description: 'Best players by position across the league',
+        category: 'team'
+      }
+    ];
+
+    const createdAwards = [];
+    for (const awardData of standardAwards) {
+      const award = await this.createAward(awardData);
+      createdAwards.push(award);
+    }
+
+    return createdAwards;
+  }
+
+  // Process match results for awards
+  async processMatchForAwards(fixtureId: string, matchResult: any): Promise<void> {
+    const fixture = await this.getFixture(fixtureId);
+    if (!fixture) throw new Error('Fixture not found');
+
+    // Process Brownlow votes
+    const { brownlowVotes } = matchResult;
+    
+    // Create Brownlow vote records
+    await this.createAwardVote({
+      fixtureId,
+      playerId: brownlowVotes.threeVotes.playerId,
+      votes: 3,
+      awardType: 'brownlow'
+    });
+    
+    await this.createAwardVote({
+      fixtureId,
+      playerId: brownlowVotes.twoVotes.playerId,
+      votes: 2,
+      awardType: 'brownlow'
+    });
+    
+    await this.createAwardVote({
+      fixtureId,
+      playerId: brownlowVotes.oneVotes.playerId,
+      votes: 1,
+      awardType: 'brownlow'
+    });
+
+    // Update player season stats for all players in both teams
+    for (const playerStats of [...matchResult.homeTeamStats.players, ...matchResult.awayTeamStats.players]) {
+      let existingStats = await this.getPlayerSeasonStats(playerStats.playerId, fixture.seasonId);
+      
+      if (!existingStats) {
+        // Create new stats record
+        existingStats = await this.createPlayerSeasonStats({
+          playerId: playerStats.playerId,
+          seasonId: fixture.seasonId,
+          games: 0,
+          goals: 0,
+          behinds: 0,
+          disposals: 0,
+          marks: 0,
+          tackles: 0,
+          brownlowVotes: 0,
+          averageRating: 0,
+          bestOnGrounds: 0
+        });
+      }
+
+      // Update cumulative stats
+      const updatedStats = {
+        games: (existingStats.games || 0) + 1,
+        goals: (existingStats.goals || 0) + playerStats.goals,
+        behinds: (existingStats.behinds || 0) + playerStats.behinds,
+        disposals: (existingStats.disposals || 0) + playerStats.disposals,
+        marks: (existingStats.marks || 0) + playerStats.marks,
+        tackles: (existingStats.tackles || 0) + playerStats.tackles,
+        brownlowVotes: (existingStats.brownlowVotes || 0) + playerStats.brownlowVotes,
+        bestOnGrounds: (existingStats.bestOnGrounds || 0) + (playerStats.bestOnGround ? 1 : 0),
+        averageRating: this.calculateAverageRating(
+          existingStats.averageRating || 0,
+          existingStats.games || 0,
+          playerStats.rating
+        )
+      };
+
+      await this.updatePlayerSeasonStats(playerStats.playerId, fixture.seasonId, updatedStats);
+    }
+
+    // Handle Norm Smith Medal for Grand Final
+    if (matchResult.isGrandFinal) {
+      await this.createAwardVote({
+        fixtureId,
+        playerId: matchResult.bestOnGround.playerId,
+        votes: 1,
+        awardType: 'norm_smith'
+      });
+    }
+  }
+
+  private calculateAverageRating(currentAverage: number, currentGames: number, newRating: number): number {
+    if (currentGames === 0) return newRating;
+    return ((currentAverage * currentGames) + newRating) / (currentGames + 1);
   }
 }
 

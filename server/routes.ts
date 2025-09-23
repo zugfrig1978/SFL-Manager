@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertTeamSchema, insertPlayerSchema, insertSeasonSchema, insertFixtureSchema, insertGameStateSchema } from "@shared/schema";
+import { insertTeamSchema, insertPlayerSchema, insertSeasonSchema, insertFixtureSchema, insertGameStateSchema, insertAwardSchema, insertAwardVoteSchema, insertSeasonAwardSchema } from "@shared/schema";
 import { fixtureGenerator } from "../client/src/lib/fixture-generator";
 // Removed unused import
 // Server-side player generation (simplified version)
@@ -873,6 +873,141 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Salary cap adjustment error:", error);
       res.status(500).json({ message: "Failed to adjust salary cap" });
+    }
+  });
+
+  // Award management endpoints
+  
+  // Get all active awards
+  app.get('/api/awards', async (req, res) => {
+    try {
+      const awards = await storage.getActiveAwards();
+      res.status(200).json({ awards });
+    } catch (error) {
+      console.error('Get awards error:', error);
+      res.status(500).json({ message: 'Failed to get awards' });
+    }
+  });
+
+  // Initialize standard AFL awards
+  app.post('/api/awards/initialize', async (req, res) => {
+    try {
+      const awards = await storage.initializeStandardAwards();
+      res.status(201).json({ 
+        message: 'Standard awards initialized successfully',
+        awards 
+      });
+    } catch (error) {
+      console.error('Initialize awards error:', error);
+      res.status(500).json({ message: 'Failed to initialize awards' });
+    }
+  });
+
+  // Get season awards
+  app.get('/api/seasons/:seasonId/awards', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const awards = await storage.getSeasonAwardsBySeasonId(seasonId);
+      res.status(200).json({ awards });
+    } catch (error) {
+      console.error('Get season awards error:', error);
+      res.status(500).json({ message: 'Failed to get season awards' });
+    }
+  });
+
+  // Calculate Brownlow Medal winner
+  app.get('/api/seasons/:seasonId/awards/brownlow', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const winner = await storage.calculateBrownlowWinner(seasonId);
+      res.status(200).json({ winner });
+    } catch (error) {
+      console.error('Calculate Brownlow error:', error);
+      res.status(500).json({ message: 'Failed to calculate Brownlow winner' });
+    }
+  });
+
+  // Calculate Coleman Medal winner
+  app.get('/api/seasons/:seasonId/awards/coleman', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const winner = await storage.calculateColemanWinner(seasonId);
+      res.status(200).json({ winner });
+    } catch (error) {
+      console.error('Calculate Coleman error:', error);
+      res.status(500).json({ message: 'Failed to calculate Coleman winner' });
+    }
+  });
+
+  // Calculate Rising Star candidates
+  app.get('/api/seasons/:seasonId/awards/rising-star', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const candidates = await storage.calculateRisingStarCandidates(seasonId);
+      res.status(200).json({ candidates });
+    } catch (error) {
+      console.error('Calculate Rising Star error:', error);
+      res.status(500).json({ message: 'Failed to calculate Rising Star candidates' });
+    }
+  });
+
+  // Calculate Club Best & Fairest
+  app.get('/api/seasons/:seasonId/teams/:teamId/awards/best-fairest', async (req, res) => {
+    try {
+      const { seasonId, teamId } = req.params;
+      const winner = await storage.calculateClubBestAndFairest(seasonId, teamId);
+      res.status(200).json({ winner });
+    } catch (error) {
+      console.error('Calculate Club B&F error:', error);
+      res.status(500).json({ message: 'Failed to calculate Club Best & Fairest' });
+    }
+  });
+
+  // Calculate All-Australian Team
+  app.get('/api/seasons/:seasonId/awards/all-australian', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const team = await storage.calculateAllAustralianTeam(seasonId);
+      res.status(200).json({ team });
+    } catch (error) {
+      console.error('Calculate All-Australian error:', error);
+      res.status(500).json({ message: 'Failed to calculate All-Australian team' });
+    }
+  });
+
+  // Get player season statistics
+  app.get('/api/seasons/:seasonId/players/:playerId/stats', async (req, res) => {
+    try {
+      const { seasonId, playerId } = req.params;
+      const stats = await storage.getPlayerSeasonStats(playerId, seasonId);
+      res.status(200).json({ stats });
+    } catch (error) {
+      console.error('Get player stats error:', error);
+      res.status(500).json({ message: 'Failed to get player statistics' });
+    }
+  });
+
+  // Get all player season stats for a season
+  app.get('/api/seasons/:seasonId/stats', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const stats = await storage.getPlayerSeasonStatsBySeasonId(seasonId);
+      res.status(200).json({ stats });
+    } catch (error) {
+      console.error('Get season stats error:', error);
+      res.status(500).json({ message: 'Failed to get season statistics' });
+    }
+  });
+
+  // Get Brownlow votes for a player
+  app.get('/api/seasons/:seasonId/players/:playerId/brownlow-votes', async (req, res) => {
+    try {
+      const { seasonId, playerId } = req.params;
+      const votes = await storage.getBrownlowVotesBySeasonAndPlayer(seasonId, playerId);
+      res.status(200).json({ votes });
+    } catch (error) {
+      console.error('Get Brownlow votes error:', error);
+      res.status(500).json({ message: 'Failed to get Brownlow votes' });
     }
   });
 
