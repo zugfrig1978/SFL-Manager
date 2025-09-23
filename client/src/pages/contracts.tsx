@@ -20,11 +20,14 @@ import { useGameState } from '@/hooks/use-game-state';
 import { SALARY_CAP } from '@/lib/constants';
 import { type Player } from '@shared/schema';
 
+// Mock user ID for demo - in real app this would come from auth
+const MOCK_USER_ID = 'demo-user-123';
+
 export default function Contracts() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<'salary' | 'years' | 'name'>('salary');
-  const { gameState, isLoading } = useGameState();
+  const { gameState, isLoading } = useGameState(MOCK_USER_ID);
 
   // Fetch squad data for contract information
   const { data: players = [], isLoading: playersLoading } = useQuery({
@@ -43,7 +46,8 @@ export default function Contracts() {
     );
   }
 
-  if (!gameState.userTeam || (players as Player[]).length === 0) {
+  // Handle different scenarios appropriately
+  if (!gameState.userTeam) {
     return (
       <div className="flex h-screen overflow-hidden">
         <Sidebar />
@@ -53,12 +57,39 @@ export default function Contracts() {
             <Card className="max-w-md mx-4">
               <CardContent className="pt-6 text-center">
                 <FileText className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
-                <h3 className="text-lg font-semibold mb-2">No Contracts Found</h3>
+                <h3 className="text-lg font-semibold mb-2">No Team Found</h3>
                 <p className="text-muted-foreground mb-4">
-                  Create your team and generate players to view contracts.
+                  Create your team first to view player contracts.
                 </p>
                 <Button className="gradient-primary" onClick={() => window.location.href = '/team-setup'}>
                   Create Your Team
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        </main>
+
+        <MobileNav />
+      </div>
+    );
+  }
+  
+  if ((players as Player[]).length === 0) {
+    return (
+      <div className="flex h-screen overflow-hidden">
+        <Sidebar />
+        
+        <main className="flex-1 overflow-y-auto pb-20 lg:pb-0">
+          <div className="min-h-screen flex items-center justify-center">
+            <Card className="max-w-md mx-4">
+              <CardContent className="pt-6 text-center">
+                <FileText className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
+                <h3 className="text-lg font-semibold mb-2">No Players Found</h3>
+                <p className="text-muted-foreground mb-4">
+                  Your squad appears to be empty. Players should be automatically generated when you create your team.
+                </p>
+                <Button className="gradient-primary" onClick={() => window.location.href = '/squad'}>
+                  View Squad
                 </Button>
               </CardContent>
             </Card>
