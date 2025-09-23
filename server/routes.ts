@@ -696,24 +696,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/ladder/:seasonId', async (req, res) => {
-    try {
-      const { seasonId } = req.params;
-      
-      const ladder = await storage.getLadderBySeasonId(seasonId);
-      
-      res.status(200).json({
-        ladder
-      });
-    } catch (error) {
-      console.error("Ladder error:", error);
-      if (error instanceof Error) {
-        res.status(500).json({ message: "Failed to get ladder", error: error.message });
-      } else {
-        res.status(500).json({ message: "Failed to get ladder" });
-      }
-    }
-  });
+  // Duplicate ladder endpoint removed - using the first one at line 410
 
   // Captain management endpoints
   app.get('/api/teams/:teamId/captains', async (req, res) => {

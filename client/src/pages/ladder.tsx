@@ -16,8 +16,9 @@ export default function Ladder() {
   const { gameState, isLoading } = useGameState(MOCK_USER_ID);
 
   // Fetch ladder data
-  const { data: ladderTeams = [], isLoading: ladderLoading } = useQuery({
+  const { data: ladderTeams = [], isLoading: ladderLoading } = useQuery<any[]>({
     queryKey: ['/api/ladder', gameState.season?.id],
+    queryFn: () => fetch(`/api/ladder/${gameState.season?.id}`).then(res => res.json()),
     enabled: !!gameState.season?.id,
   });
 
@@ -109,7 +110,7 @@ export default function Ladder() {
 
           {/* Ladder Table */}
           <LadderTable 
-            teams={ladderTeams} 
+            teams={Array.isArray(ladderTeams) ? ladderTeams : []} 
             userTeamId={gameState.userTeam?.id}
             currentRound={gameState.currentRound}
           />
