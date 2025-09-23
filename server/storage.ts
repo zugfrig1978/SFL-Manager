@@ -1,4 +1,4 @@
-import { type User, type InsertUser, type Team, type InsertTeam, type Player, type InsertPlayer, type Season, type InsertSeason, type Fixture, type InsertFixture, type LadderPosition, type InsertLadderPosition, type GameState, type InsertGameState, type TeamWithPlayers, type PlayerWithTeam, type FixtureWithTeams, type LadderTeam, type PlayerSeasonStats, type InsertPlayerSeasonStats, type Award, type InsertAward, type AwardVote, type InsertAwardVote, type SeasonAward, type InsertSeasonAward, type PlayerWithStats, type SeasonAwardWithDetails, type DraftProspect, type InsertDraftProspect, type DraftPick, type InsertDraftPick, type Trade, type InsertTrade, type TradeItem, type InsertTradeItem, type DraftProspectWithDetails, type TradeWithItems, users, teams, players, seasons, fixtures, ladderPositions, gameStates, playerSeasonStats, awards, awardVotes, seasonAwards, draftProspects, draftPicks, trades, tradeItems } from "@shared/schema";
+import { type User, type InsertUser, type Team, type InsertTeam, type Player, type InsertPlayer, type Season, type InsertSeason, type Fixture, type InsertFixture, type LadderPosition, type InsertLadderPosition, type GameState, type InsertGameState, type TeamWithPlayers, type PlayerWithTeam, type FixtureWithTeams, type LadderTeam, type PlayerSeasonStats, type InsertPlayerSeasonStats, type Award, type InsertAward, type AwardVote, type InsertAwardVote, type SeasonAward, type InsertSeasonAward, type PlayerWithStats, type SeasonAwardWithDetails, type DraftProspect, type InsertDraftProspect, type DraftPick, type InsertDraftPick, type Trade, type InsertTrade, type TradeItem, type InsertTradeItem, type DraftProspectWithDetails, type TradeWithItems, type Injury, type InsertInjury, type Suspension, type InsertSuspension, type InjuryWithPlayer, type SuspensionWithPlayer, users, teams, players, seasons, fixtures, ladderPositions, gameStates, playerSeasonStats, awards, awardVotes, seasonAwards, draftProspects, draftPicks, trades, tradeItems, injuries, suspensions } from "@shared/schema";
 import { MatchSimulator, type MatchResult } from "@shared/match-simulator";
 import { db } from "./db";
 import { eq, and, or, desc, sql } from "drizzle-orm";
@@ -1684,6 +1684,90 @@ export class DatabaseStorage implements IStorage {
     }
     
     return { allowed: true };
+  }
+
+  // Injury methods
+  async getInjury(id: string): Promise<Injury | undefined> {
+    const [injury] = await db.select().from(injuries).where(eq(injuries.id, id));
+    return injury || undefined;
+  }
+
+  async getInjuriesBySeasonId(seasonId: string): Promise<InjuryWithPlayer[]> {
+    const seasonInjuries = await db.select().from(injuries)
+      .where(eq(injuries.seasonId, seasonId))
+      .orderBy(desc(injuries.sustainedDate));
+    
+    const injuriesWithPlayers: InjuryWithPlayer[] = [];
+    for (const injury of seasonInjuries) {
+      const player = await this.getPlayer(injury.playerId);
+      if (player) {
+        injuriesWithPlayers.push({ ...injury, player });
+      }
+    }
+    
+    return injuriesWithPlayers;
+  }
+
+  async getInjuriesByPlayerId(playerId: string): Promise<Injury[]> {
+    return await db.select().from(injuries)
+      .where(eq(injuries.playerId, playerId))
+      .orderBy(desc(injuries.sustainedDate));
+  }
+
+  async createInjury(injury: InsertInjury): Promise<Injury> {
+    const [newInjury] = await db.insert(injuries).values(injury).returning();
+    return newInjury;
+  }
+
+  async updateInjury(id: string, injury: Partial<InsertInjury>): Promise<Injury> {
+    const [updatedInjury] = await db.update(injuries).set(injury).where(eq(injuries.id, id)).returning();
+    return updatedInjury;
+  }
+
+  async deleteInjury(id: string): Promise<void> {
+    await db.delete(injuries).where(eq(injuries.id, id));
+  }
+
+  // Suspension methods
+  async getSuspension(id: string): Promise<Suspension | undefined> {
+    const [suspension] = await db.select().from(suspensions).where(eq(suspensions.id, id));
+    return suspension || undefined;
+  }
+
+  async getSuspensionsBySeasonId(seasonId: string): Promise<SuspensionWithPlayer[]> {
+    const seasonSuspensions = await db.select().from(suspensions)
+      .where(eq(suspensions.seasonId, seasonId))
+      .orderBy(desc(suspensions.suspensionDate));
+    
+    const suspensionsWithPlayers: SuspensionWithPlayer[] = [];
+    for (const suspension of seasonSuspensions) {
+      const player = await this.getPlayer(suspension.playerId);
+      if (player) {
+        suspensionsWithPlayers.push({ ...suspension, player });
+      }
+    }
+    
+    return suspensionsWithPlayers;
+  }
+
+  async getSuspensionsByPlayerId(playerId: string): Promise<Suspension[]> {
+    return await db.select().from(suspensions)
+      .where(eq(suspensions.playerId, playerId))
+      .orderBy(desc(suspensions.suspensionDate));
+  }
+
+  async createSuspension(suspension: InsertSuspension): Promise<Suspension> {
+    const [newSuspension] = await db.insert(suspensions).values(suspension).returning();
+    return newSuspension;
+  }
+
+  async updateSuspension(id: string, suspension: Partial<InsertSuspension>): Promise<Suspension> {
+    const [updatedSuspension] = await db.update(suspensions).set(suspension).where(eq(suspensions.id, id)).returning();
+    return updatedSuspension;
+  }
+
+  async deleteSuspension(id: string): Promise<void> {
+    await db.delete(suspensions).where(eq(suspensions.id, id));
   }
 }
 

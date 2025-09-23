@@ -1,7 +1,8 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertTeamSchema, insertPlayerSchema, insertSeasonSchema, insertFixtureSchema, insertGameStateSchema, insertAwardSchema, insertAwardVoteSchema, insertSeasonAwardSchema, insertDraftProspectSchema, insertDraftPickSchema, insertTradeSchema, insertTradeItemSchema } from "@shared/schema";
+import { insertTeamSchema, insertPlayerSchema, insertSeasonSchema, insertFixtureSchema, insertGameStateSchema, insertAwardSchema, insertAwardVoteSchema, insertSeasonAwardSchema, insertDraftProspectSchema, insertDraftPickSchema, insertTradeSchema, insertTradeItemSchema, insertInjurySchema, updateInjurySchema, insertSuspensionSchema, updateSuspensionSchema } from "@shared/schema";
+import { z } from "zod";
 import { fixtureGenerator } from "../client/src/lib/fixture-generator";
 // Removed unused import
 // Server-side player generation (simplified version)
@@ -1476,6 +1477,162 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Get all teams error:', error);
       res.status(500).json({ message: 'Failed to get all teams' });
+    }
+  });
+
+  // INJURY ENDPOINTS
+  
+  // Get injuries for a season
+  app.get('/api/injuries', async (req, res) => {
+    try {
+      const { seasonId } = req.query;
+      if (!seasonId) {
+        return res.status(400).json({ message: 'seasonId is required' });
+      }
+      
+      const injuries = await storage.getInjuriesBySeasonId(seasonId as string);
+      res.json({ injuries });
+    } catch (error) {
+      console.error('Get injuries error:', error);
+      const message = error instanceof Error ? error.message : 'Failed to fetch injuries';
+      res.status(500).json({ message });
+    }
+  });
+
+  // Get specific injury
+  app.get('/api/injuries/:id', async (req, res) => {
+    try {
+      const injury = await storage.getInjury(req.params.id);
+      if (!injury) {
+        return res.status(404).json({ message: 'Injury not found' });
+      }
+      res.json({ injury });
+    } catch (error) {
+      console.error('Get injury error:', error);
+      const message = error instanceof Error ? error.message : 'Failed to fetch injury';
+      res.status(500).json({ message });
+    }
+  });
+
+  // Create new injury
+  app.post('/api/injuries', async (req, res) => {
+    try {
+      const validatedData = insertInjurySchema.parse(req.body);
+      const injury = await storage.createInjury(validatedData);
+      res.status(201).json({ injury });
+    } catch (error) {
+      console.error('Create injury error:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: 'Invalid injury data', errors: error.errors });
+      }
+      const message = error instanceof Error ? error.message : 'Failed to create injury';
+      res.status(500).json({ message });
+    }
+  });
+
+  // Update injury
+  app.put('/api/injuries/:id', async (req, res) => {
+    try {
+      const validatedData = updateInjurySchema.parse(req.body);
+      const injury = await storage.updateInjury(req.params.id, validatedData);
+      res.json({ injury });
+    } catch (error) {
+      console.error('Update injury error:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: 'Invalid injury data', errors: error.errors });
+      }
+      const message = error instanceof Error ? error.message : 'Failed to update injury';
+      res.status(500).json({ message });
+    }
+  });
+
+  // Delete injury
+  app.delete('/api/injuries/:id', async (req, res) => {
+    try {
+      await storage.deleteInjury(req.params.id);
+      res.status(204).send();
+    } catch (error) {
+      console.error('Delete injury error:', error);
+      const message = error instanceof Error ? error.message : 'Failed to delete injury';
+      res.status(500).json({ message });
+    }
+  });
+
+  // SUSPENSION ENDPOINTS
+  
+  // Get suspensions for a season
+  app.get('/api/suspensions', async (req, res) => {
+    try {
+      const { seasonId } = req.query;
+      if (!seasonId) {
+        return res.status(400).json({ message: 'seasonId is required' });
+      }
+      
+      const suspensions = await storage.getSuspensionsBySeasonId(seasonId as string);
+      res.json({ suspensions });
+    } catch (error) {
+      console.error('Get suspensions error:', error);
+      const message = error instanceof Error ? error.message : 'Failed to fetch suspensions';
+      res.status(500).json({ message });
+    }
+  });
+
+  // Get specific suspension
+  app.get('/api/suspensions/:id', async (req, res) => {
+    try {
+      const suspension = await storage.getSuspension(req.params.id);
+      if (!suspension) {
+        return res.status(404).json({ message: 'Suspension not found' });
+      }
+      res.json({ suspension });
+    } catch (error) {
+      console.error('Get suspension error:', error);
+      const message = error instanceof Error ? error.message : 'Failed to fetch suspension';
+      res.status(500).json({ message });
+    }
+  });
+
+  // Create new suspension
+  app.post('/api/suspensions', async (req, res) => {
+    try {
+      const validatedData = insertSuspensionSchema.parse(req.body);
+      const suspension = await storage.createSuspension(validatedData);
+      res.status(201).json({ suspension });
+    } catch (error) {
+      console.error('Create suspension error:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: 'Invalid suspension data', errors: error.errors });
+      }
+      const message = error instanceof Error ? error.message : 'Failed to create suspension';
+      res.status(500).json({ message });
+    }
+  });
+
+  // Update suspension
+  app.put('/api/suspensions/:id', async (req, res) => {
+    try {
+      const validatedData = updateSuspensionSchema.parse(req.body);
+      const suspension = await storage.updateSuspension(req.params.id, validatedData);
+      res.json({ suspension });
+    } catch (error) {
+      console.error('Update suspension error:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: 'Invalid suspension data', errors: error.errors });
+      }
+      const message = error instanceof Error ? error.message : 'Failed to update suspension';
+      res.status(500).json({ message });
+    }
+  });
+
+  // Delete suspension
+  app.delete('/api/suspensions/:id', async (req, res) => {
+    try {
+      await storage.deleteSuspension(req.params.id);
+      res.status(204).send();
+    } catch (error) {
+      console.error('Delete suspension error:', error);
+      const message = error instanceof Error ? error.message : 'Failed to delete suspension';
+      res.status(500).json({ message });
     }
   });
 

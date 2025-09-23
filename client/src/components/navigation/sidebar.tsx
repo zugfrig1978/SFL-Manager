@@ -13,6 +13,8 @@ import {
   Star,
   ArrowLeftRight,
   Award,
+  AlertTriangle,
+  Shield,
   Lock
 } from 'lucide-react';
 
@@ -27,6 +29,8 @@ const navigationItems = [
   { href: '/trades', label: 'Trades', icon: ArrowLeftRight },
   { href: '/awards', label: 'Awards', icon: Award },
   { href: '/clubs', label: 'Clubs', icon: Users },
+  { href: '/injuries', label: 'Injuries', icon: AlertTriangle },
+  { href: '/suspensions', label: 'Suspensions', icon: Shield },
 ];
 
 export function Sidebar() {

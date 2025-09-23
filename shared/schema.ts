@@ -428,11 +428,15 @@ export type SeasonAwardWithDetails = SeasonAward & {
 
 // Injury and Suspension types
 export const insertInjurySchema = createInsertSchema(injuries).omit({ id: true, createdAt: true });
+export const updateInjurySchema = insertInjurySchema.partial();
 export type InsertInjury = z.infer<typeof insertInjurySchema>;
+export type UpdateInjury = z.infer<typeof updateInjurySchema>;
 export type Injury = typeof injuries.$inferSelect;
 
 export const insertSuspensionSchema = createInsertSchema(suspensions).omit({ id: true, createdAt: true });
+export const updateSuspensionSchema = insertSuspensionSchema.partial();
 export type InsertSuspension = z.infer<typeof insertSuspensionSchema>;
+export type UpdateSuspension = z.infer<typeof updateSuspensionSchema>;
 export type Suspension = typeof suspensions.$inferSelect;
 
 export type InjuryWithPlayer = Injury & {
