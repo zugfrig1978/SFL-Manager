@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertTeamSchema, insertPlayerSchema, insertSeasonSchema, insertFixtureSchema, insertGameStateSchema, insertAwardSchema, insertAwardVoteSchema, insertSeasonAwardSchema } from "@shared/schema";
+import { insertTeamSchema, insertPlayerSchema, insertSeasonSchema, insertFixtureSchema, insertGameStateSchema, insertAwardSchema, insertAwardVoteSchema, insertSeasonAwardSchema, insertDraftProspectSchema, insertDraftPickSchema, insertTradeSchema, insertTradeItemSchema } from "@shared/schema";
 import { fixtureGenerator } from "../client/src/lib/fixture-generator";
 // Removed unused import
 // Server-side player generation (simplified version)
@@ -1008,6 +1008,293 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Get Brownlow votes error:', error);
       res.status(500).json({ message: 'Failed to get Brownlow votes' });
+    }
+  });
+
+  // DRAFT ENDPOINTS
+
+  // Get draft prospects for a season
+  app.get('/api/seasons/:seasonId/draft/prospects', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const prospects = await storage.getDraftProspectsBySeasonId(seasonId);
+      res.status(200).json({ prospects });
+    } catch (error) {
+      console.error('Get draft prospects error:', error);
+      res.status(500).json({ message: 'Failed to get draft prospects' });
+    }
+  });
+
+  // Create draft prospect
+  app.post('/api/seasons/:seasonId/draft/prospects', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const prospectData = insertDraftProspectSchema.parse({ ...req.body, seasonId });
+      const prospect = await storage.createDraftProspect(prospectData);
+      res.status(201).json({ prospect });
+    } catch (error) {
+      console.error('Create draft prospect error:', error);
+      res.status(500).json({ message: 'Failed to create draft prospect' });
+    }
+  });
+
+  // Generate draft prospects for a season
+  app.post('/api/seasons/:seasonId/draft/generate-prospects', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const { count = 250 } = req.body;
+      const prospects = await storage.generateDraftProspects(seasonId, count);
+      res.status(201).json({ prospects, count: prospects.length });
+    } catch (error) {
+      console.error('Generate draft prospects error:', error);
+      res.status(500).json({ message: 'Failed to generate draft prospects' });
+    }
+  });
+
+  // Get draft picks for a season
+  app.get('/api/seasons/:seasonId/draft/picks', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const picks = await storage.getDraftPicksBySeasonId(seasonId);
+      res.status(200).json({ picks });
+    } catch (error) {
+      console.error('Get draft picks error:', error);
+      res.status(500).json({ message: 'Failed to get draft picks' });
+    }
+  });
+
+  // Get draft picks for a team
+  app.get('/api/seasons/:seasonId/teams/:teamId/draft/picks', async (req, res) => {
+    try {
+      const { seasonId, teamId } = req.params;
+      const picks = await storage.getDraftPicksByTeamId(seasonId, teamId);
+      res.status(200).json({ picks });
+    } catch (error) {
+      console.error('Get team draft picks error:', error);
+      res.status(500).json({ message: 'Failed to get team draft picks' });
+    }
+  });
+
+  // Generate draft order for a season
+  app.post('/api/seasons/:seasonId/draft/generate-order', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const { rounds = 6 } = req.body;
+      const picks = await storage.generateDraftOrder(seasonId, rounds);
+      res.status(201).json({ picks, rounds, totalPicks: picks.length });
+    } catch (error) {
+      console.error('Generate draft order error:', error);
+      res.status(500).json({ message: 'Failed to generate draft order' });
+    }
+  });
+
+  // Make a draft selection
+  app.post('/api/draft/picks/:pickId/select', async (req, res) => {
+    try {
+      const { pickId } = req.params;
+      const { prospectId } = req.body;
+      
+      if (!prospectId) {
+        return res.status(400).json({ message: 'Prospect ID is required' });
+      }
+      
+      const result = await storage.makeDraftSelection(pickId, prospectId);
+      res.status(200).json({ 
+        message: 'Draft selection successful',
+        pick: result.pick,
+        prospect: result.prospect,
+        player: result.player
+      });
+    } catch (error) {
+      console.error('Draft selection error:', error);
+      res.status(500).json({ message: (error as Error).message || 'Failed to make draft selection' });
+    }
+  });
+
+  // Get trades for a season
+  app.get('/api/seasons/:seasonId/trades', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const trades = await storage.getTradesBySeasonId(seasonId);
+      res.status(200).json({ trades });
+    } catch (error) {
+      console.error('Get trades error:', error);
+      res.status(500).json({ message: 'Failed to get trades' });
+    }
+  });
+
+  // Create a trade proposal
+  app.post('/api/seasons/:seasonId/trades', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const tradeData = insertTradeSchema.parse({ ...req.body, seasonId });
+      const trade = await storage.createTrade(tradeData);
+      res.status(201).json({ trade });
+    } catch (error) {
+      console.error('Create trade error:', error);
+      res.status(500).json({ message: 'Failed to create trade' });
+    }
+  });
+
+  // Add trade items to a trade
+  app.post('/api/trades/:tradeId/items', async (req, res) => {
+    try {
+      const { tradeId } = req.params;
+      const itemData = insertTradeItemSchema.parse({ ...req.body, tradeId });
+      const item = await storage.createTradeItem(itemData);
+      res.status(201).json({ item });
+    } catch (error) {
+      console.error('Create trade item error:', error);
+      res.status(500).json({ message: 'Failed to create trade item' });
+    }
+  });
+
+  // Accept/reject a trade
+  app.put('/api/trades/:tradeId/status', async (req, res) => {
+    try {
+      const { tradeId } = req.params;
+      const { status } = req.body;
+      
+      if (!['accepted', 'rejected'].includes(status)) {
+        return res.status(400).json({ message: 'Invalid status. Must be accepted or rejected' });
+      }
+      
+      const updateData: any = { status };
+      if (status === 'accepted' || status === 'rejected') {
+        updateData.respondedAt = new Date();
+      }
+      
+      const trade = await storage.updateTrade(tradeId, updateData);
+      
+      // If accepted, process the trade
+      if (status === 'accepted') {
+        await storage.processTrade(tradeId);
+      }
+      
+      res.status(200).json({ trade });
+    } catch (error) {
+      console.error('Update trade status error:', error);
+      res.status(500).json({ message: 'Failed to update trade status' });
+    }
+  });
+
+  // Process an accepted trade
+  app.post('/api/trades/:tradeId/process', async (req, res) => {
+    try {
+      const { tradeId } = req.params;
+      const trade = await storage.processTrade(tradeId);
+      res.status(200).json({ trade, message: 'Trade processed successfully' });
+    } catch (error) {
+      console.error('Process trade error:', error);
+      const message = error instanceof Error ? error.message : 'Failed to process trade';
+      res.status(500).json({ message });
+    }
+  });
+
+  // Delete/cancel a trade proposal
+  app.delete('/api/trades/:tradeId', async (req, res) => {
+    try {
+      const { tradeId } = req.params;
+      const trade = await storage.getTrade(tradeId);
+      if (!trade) {
+        return res.status(404).json({ message: 'Trade not found' });
+      }
+      
+      // Only allow deletion of pending trades
+      if (trade.status !== 'proposed') {
+        return res.status(400).json({ message: 'Can only cancel pending trade proposals' });
+      }
+      
+      await storage.deleteTrade(tradeId);
+      res.status(200).json({ message: 'Trade proposal cancelled successfully' });
+    } catch (error) {
+      console.error('Delete trade error:', error);
+      res.status(500).json({ message: 'Failed to cancel trade' });
+    }
+  });
+
+  // Get team's tradeable assets
+  app.get('/api/teams/:teamId/trade-assets', async (req, res) => {
+    try {
+      const { teamId } = req.params;
+      const { seasonId } = req.query as { seasonId?: string };
+      
+      if (!seasonId) {
+        return res.status(400).json({ message: 'seasonId query parameter is required' });
+      }
+      
+      const assets = await storage.getTeamTradeableAssets(teamId, seasonId);
+      res.status(200).json({ assets });
+    } catch (error) {
+      console.error('Get tradeable assets error:', error);
+      res.status(500).json({ message: 'Failed to get tradeable assets' });
+    }
+  });
+
+  // Validate a trade proposal
+  app.post('/api/trades/validate', async (req, res) => {
+    try {
+      const { tradeId } = req.body;
+      
+      if (!tradeId) {
+        return res.status(400).json({ message: 'tradeId is required' });
+      }
+      
+      const validation = await storage.validateTrade(tradeId);
+      res.status(200).json({ validation });
+    } catch (error) {
+      console.error('Validate trade error:', error);
+      const message = error instanceof Error ? error.message : 'Failed to validate trade';
+      res.status(500).json({ message });
+    }
+  });
+
+  // Accept a trade proposal (alternative endpoint)
+  app.put('/api/trades/:tradeId/accept', async (req, res) => {
+    try {
+      const { tradeId } = req.params;
+      
+      // Validate trade first
+      const validation = await storage.validateTrade(tradeId);
+      if (!validation.isValid) {
+        return res.status(400).json({ 
+          message: 'Trade validation failed',
+          errors: validation.errors,
+          warnings: validation.warnings
+        });
+      }
+      
+      const trade = await storage.updateTrade(tradeId, {
+        status: 'accepted'
+      });
+      
+      // Process the trade immediately
+      await storage.processTrade(tradeId);
+      
+      res.status(200).json({ trade, message: 'Trade accepted and processed successfully' });
+    } catch (error) {
+      console.error('Accept trade error:', error);
+      const message = error instanceof Error ? error.message : 'Failed to accept trade';
+      res.status(500).json({ message });
+    }
+  });
+
+  // Reject a trade proposal (alternative endpoint)
+  app.put('/api/trades/:tradeId/reject', async (req, res) => {
+    try {
+      const { tradeId } = req.params;
+      const { reason } = req.body;
+      
+      const trade = await storage.updateTrade(tradeId, {
+        status: 'rejected',
+        notes: reason || 'Trade rejected'
+      });
+      
+      res.status(200).json({ trade, message: 'Trade rejected successfully' });
+    } catch (error) {
+      console.error('Reject trade error:', error);
+      const message = error instanceof Error ? error.message : 'Failed to reject trade';
+      res.status(500).json({ message });
     }
   });
 

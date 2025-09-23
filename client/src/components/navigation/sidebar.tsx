@@ -8,7 +8,10 @@ import {
   Trophy, 
   FileText, 
   TrendingUp,
-  Save 
+  Save,
+  Star,
+  ArrowLeftRight,
+  Award
 } from 'lucide-react';
 
 const navigationItems = [
@@ -18,6 +21,9 @@ const navigationItems = [
   { href: '/fixtures', label: 'Fixtures', icon: Calendar },
   { href: '/ladder', label: 'Ladder', icon: Trophy },
   { href: '/contracts', label: 'Contracts', icon: FileText },
+  { href: '/draft', label: 'Draft', icon: Star },
+  { href: '/trades', label: 'Trades', icon: ArrowLeftRight },
+  { href: '/awards', label: 'Awards', icon: Award },
   { href: '/analytics', label: 'Analytics', icon: TrendingUp },
 ];
 

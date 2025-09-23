@@ -10,6 +10,9 @@ import Squad from "@/pages/squad";
 import Fixtures from "@/pages/fixtures";
 import Ladder from "@/pages/ladder";
 import Contracts from "@/pages/contracts";
+import Draft from "@/pages/draft";
+import Trades from "@/pages/trades";
+import Awards from "@/pages/awards";
 
 function Router() {
   return (
@@ -21,6 +24,9 @@ function Router() {
       <Route path="/fixtures" component={Fixtures} />
       <Route path="/ladder" component={Ladder} />
       <Route path="/contracts" component={Contracts} />
+      <Route path="/draft" component={Draft} />
+      <Route path="/trades" component={Trades} />
+      <Route path="/awards" component={Awards} />
       <Route component={NotFound} />
     </Switch>
   );

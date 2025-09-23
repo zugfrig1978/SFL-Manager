@@ -1,4 +1,4 @@
-import { type User, type InsertUser, type Team, type InsertTeam, type Player, type InsertPlayer, type Season, type InsertSeason, type Fixture, type InsertFixture, type LadderPosition, type InsertLadderPosition, type GameState, type InsertGameState, type TeamWithPlayers, type PlayerWithTeam, type FixtureWithTeams, type LadderTeam, type PlayerSeasonStats, type InsertPlayerSeasonStats, type Award, type InsertAward, type AwardVote, type InsertAwardVote, type SeasonAward, type InsertSeasonAward, type PlayerWithStats, type SeasonAwardWithDetails, users, teams, players, seasons, fixtures, ladderPositions, gameStates, playerSeasonStats, awards, awardVotes, seasonAwards } from "@shared/schema";
+import { type User, type InsertUser, type Team, type InsertTeam, type Player, type InsertPlayer, type Season, type InsertSeason, type Fixture, type InsertFixture, type LadderPosition, type InsertLadderPosition, type GameState, type InsertGameState, type TeamWithPlayers, type PlayerWithTeam, type FixtureWithTeams, type LadderTeam, type PlayerSeasonStats, type InsertPlayerSeasonStats, type Award, type InsertAward, type AwardVote, type InsertAwardVote, type SeasonAward, type InsertSeasonAward, type PlayerWithStats, type SeasonAwardWithDetails, type DraftProspect, type InsertDraftProspect, type DraftPick, type InsertDraftPick, type Trade, type InsertTrade, type TradeItem, type InsertTradeItem, type DraftProspectWithDetails, type TradeWithItems, users, teams, players, seasons, fixtures, ladderPositions, gameStates, playerSeasonStats, awards, awardVotes, seasonAwards, draftProspects, draftPicks, trades, tradeItems } from "@shared/schema";
 import { MatchSimulator, type MatchResult } from "@shared/match-simulator";
 import { db } from "./db";
 import { eq, and, desc, sql } from "drizzle-orm";
@@ -96,6 +96,53 @@ export interface IStorage {
   // Award initialization
   initializeStandardAwards(): Promise<Award[]>;
   processMatchForAwards(fixtureId: string, matchResult: any): Promise<void>;
+  
+  // Draft prospect management
+  getDraftProspect(id: string): Promise<DraftProspect | undefined>;
+  getDraftProspectsBySeasonId(seasonId: string): Promise<DraftProspectWithDetails[]>;
+  createDraftProspect(prospect: InsertDraftProspect): Promise<DraftProspect>;
+  updateDraftProspect(id: string, prospect: Partial<InsertDraftProspect>): Promise<DraftProspect>;
+  deleteDraftProspect(id: string): Promise<void>;
+  generateDraftProspects(seasonId: string, count?: number): Promise<DraftProspect[]>;
+  
+  // Draft pick management
+  getDraftPick(id: string): Promise<DraftPick | undefined>;
+  getDraftPicksBySeasonId(seasonId: string): Promise<DraftPick[]>;
+  getDraftPicksByTeamId(seasonId: string, teamId: string): Promise<DraftPick[]>;
+  createDraftPick(pick: InsertDraftPick): Promise<DraftPick>;
+  updateDraftPick(id: string, pick: Partial<InsertDraftPick>): Promise<DraftPick>;
+  generateDraftOrder(seasonId: string, rounds?: number): Promise<DraftPick[]>;
+  
+  // Draft selection
+  makeDraftSelection(pickId: string, prospectId: string): Promise<{ pick: DraftPick; prospect: DraftProspect; player: Player }>;
+  
+  // Trade management
+  getTrade(id: string): Promise<Trade | undefined>;
+  getTradesBySeasonId(seasonId: string): Promise<TradeWithItems[]>;
+  createTrade(trade: InsertTrade): Promise<Trade>;
+  updateTrade(id: string, trade: Partial<InsertTrade>): Promise<Trade>;
+  createTradeItem(item: InsertTradeItem): Promise<TradeItem>;
+  processTrade(tradeId: string): Promise<Trade>;
+  deleteTrade(id: string): Promise<void>;
+  
+  // Trade validation and utilities
+  validateTrade(tradeId: string): Promise<{
+    isValid: boolean;
+    errors: string[];
+    warnings: string[];
+    salaryCapImpact: {
+      proposingTeam: { before: number; after: number; available: number };
+      receivingTeam: { before: number; after: number; available: number };
+    };
+  }>;
+  getTeamTradeableAssets(teamId: string, seasonId: string): Promise<{
+    players: Player[];
+    draftPicks: DraftPick[];
+    salaryCap: { used: number; available: number; total: number };
+    rosterCount: number;
+  }>;
+  calculatePickValue(pick: DraftPick): Promise<number>;
+  isWithinTradeDeadline(seasonId: string): Promise<boolean>;
 }
 
 // Database Storage Implementation
@@ -269,7 +316,12 @@ export class DatabaseStorage implements IStorage {
     for (const position of positions) {
       const team = await this.getTeam(position.teamId);
       if (team) {
-        ladderTeams.push({ ...team, ...position });
+        ladderTeams.push({ 
+          ...team, 
+          ...position,
+          // Preserve the original team ID for draft purposes
+          teamId: team.id
+        });
       }
     }
     
@@ -863,6 +915,574 @@ export class DatabaseStorage implements IStorage {
   private calculateAverageRating(currentAverage: number, currentGames: number, newRating: number): number {
     if (currentGames === 0) return newRating;
     return ((currentAverage * currentGames) + newRating) / (currentGames + 1);
+  }
+
+  // Draft prospect methods
+  async getDraftProspect(id: string): Promise<DraftProspect | undefined> {
+    const [prospect] = await db.select().from(draftProspects).where(eq(draftProspects.id, id));
+    return prospect || undefined;
+  }
+
+  async getDraftProspectsBySeasonId(seasonId: string): Promise<DraftProspectWithDetails[]> {
+    const prospects = await db.select().from(draftProspects)
+      .where(eq(draftProspects.seasonId, seasonId))
+      .orderBy(desc(draftProspects.overallRating));
+    
+    const prospectsWithDetails: DraftProspectWithDetails[] = [];
+    for (const prospect of prospects) {
+      let draftedByTeam;
+      if (prospect.draftedBy) {
+        draftedByTeam = await this.getTeam(prospect.draftedBy);
+      }
+      
+      prospectsWithDetails.push({
+        ...prospect,
+        draftedByTeam
+      });
+    }
+    
+    return prospectsWithDetails;
+  }
+
+  async createDraftProspect(prospect: InsertDraftProspect): Promise<DraftProspect> {
+    const [newProspect] = await db.insert(draftProspects).values(prospect).returning();
+    return newProspect;
+  }
+
+  async updateDraftProspect(id: string, prospect: Partial<InsertDraftProspect>): Promise<DraftProspect> {
+    const [updatedProspect] = await db.update(draftProspects).set(prospect).where(eq(draftProspects.id, id)).returning();
+    return updatedProspect;
+  }
+
+  async deleteDraftProspect(id: string): Promise<void> {
+    await db.delete(draftProspects).where(eq(draftProspects.id, id));
+  }
+
+  async generateDraftProspects(seasonId: string, count: number = 250): Promise<DraftProspect[]> {
+    const prospects: InsertDraftProspect[] = [];
+    
+    // AFL prospect data
+    const FIRST_NAMES = [
+      'Jackson', 'Noah', 'Liam', 'Oliver', 'William', 'Henry', 'Lucas', 'Mason', 'Ethan', 'Leo',
+      'Jack', 'Charlie', 'Hudson', 'Hunter', 'Finn', 'Max', 'Isaiah', 'Archer', 'Xavier', 'Felix',
+      'Harrison', 'Cooper', 'Jasper', 'Ryan', 'Thomas', 'James', 'Samuel', 'Benjamin', 'Alexander', 'Daniel',
+      'Matthew', 'Nathan', 'Cameron', 'Lachlan', 'Connor', 'Blake', 'Tyler', 'Jake', 'Mitchell', 'Bailey'
+    ];
+    
+    const LAST_NAMES = [
+      'Smith', 'Johnson', 'Williams', 'Brown', 'Jones', 'Garcia', 'Miller', 'Davis', 'Rodriguez', 'Martinez',
+      'Anderson', 'Taylor', 'Thomas', 'Hernandez', 'Moore', 'Martin', 'Jackson', 'Thompson', 'White', 'Lopez',
+      'Lee', 'Gonzalez', 'Harris', 'Clark', 'Lewis', 'Robinson', 'Walker', 'Perez', 'Hall', 'Young',
+      'Allen', 'Sanchez', 'Wright', 'King', 'Scott', 'Green', 'Baker', 'Adams', 'Nelson', 'Hill'
+    ];
+
+    const POSITIONS = [
+      'Back Pocket', 'Full Back', 'Half-Back', 'Wing', 'Centre', 'Midfield', 
+      'Ruck', 'Rover', 'Ruck-Rover', 'Half-Forward', 'Centre Half-Forward', 
+      'Forward Pocket', 'Full Forward'
+    ];
+
+    const STATES = ['VIC', 'NSW', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT'];
+    
+    const CLUBS = [
+      'Northern Knights', 'Eastern Ranges', 'Dandenong Stingrays', 'Gippsland Power', 'Geelong Falcons',
+      'Western Jets', 'Bendigo Pioneers', 'Murray Bushrangers', 'Sandringham Dragons', 'Calder Cannons',
+      'Oakleigh Chargers', 'Sydney Swans Academy', 'GWS Giants Academy', 'Brisbane Lions Academy',
+      'Gold Coast Suns Academy', 'Perth Football Club', 'East Perth', 'Swan Districts', 'Subiaco',
+      'West Perth', 'East Fremantle', 'South Fremantle', 'Claremont', 'Peel Thunder',
+      'Central District', 'Port Adelaide Magpies', 'Norwood', 'South Adelaide', 'West Adelaide',
+      'Woodville-West Torrens', 'Sturt', 'North Adelaide', 'Glenelg', 'Clarence', 'Lauderdale',
+      'North Hobart', 'South Launceston', 'Devonport', 'North Launceston'
+    ];
+
+    for (let i = 0; i < count; i++) {
+      const firstName = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
+      const lastName = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
+      const position = POSITIONS[Math.floor(Math.random() * POSITIONS.length)];
+      const state = STATES[Math.floor(Math.random() * STATES.length)];
+      const club = CLUBS[Math.floor(Math.random() * CLUBS.length)];
+      
+      // Age between 17-19 (typical draft age)
+      const age = Math.floor(Math.random() * 3) + 17;
+      
+      // Height based on position (cm)
+      let heightRange;
+      if (['Ruck', 'Full Back', 'Centre Half-Forward', 'Full Forward'].includes(position)) {
+        heightRange = [190, 210]; // Taller positions
+      } else if (['Back Pocket', 'Forward Pocket', 'Rover'].includes(position)) {
+        heightRange = [170, 185]; // Shorter positions
+      } else {
+        heightRange = [175, 195]; // Medium positions
+      }
+      
+      const height = Math.floor(Math.random() * (heightRange[1] - heightRange[0] + 1)) + heightRange[0];
+      const weight = Math.floor(70 + ((height - 170) * 0.6) + (Math.random() - 0.5) * 15);
+      
+      // Generate attributes (30-85 range for prospects, with some variation)
+      const baseRating = 45 + Math.random() * 25; // 45-70 base
+      const generateAttribute = () => Math.floor(Math.max(30, Math.min(85, baseRating + (Math.random() - 0.5) * 30)));
+      
+      const pace = generateAttribute();
+      const defending = generateAttribute();
+      const marking = generateAttribute();
+      const kicking = generateAttribute();
+      const agility = generateAttribute();
+      const strength = generateAttribute();
+      const endurance = generateAttribute();
+      const vision = generateAttribute();
+      const leadership = generateAttribute();
+      const contested = generateAttribute();
+      const pressure = generateAttribute();
+      const goalAccuracy = generateAttribute();
+      const versatility = generateAttribute();
+      
+      // Calculate overall rating (weighted average)
+      const overallRating = Math.floor(
+        (pace * 0.12 + defending * 0.08 + marking * 0.12 + kicking * 0.15 + 
+         agility * 0.08 + strength * 0.08 + endurance * 0.08 + vision * 0.10 + 
+         leadership * 0.05 + contested * 0.08 + pressure * 0.08 + goalAccuracy * 0.08 + 
+         versatility * 0.05) * 1.2 // Scale up for prospects
+      );
+      
+      prospects.push({
+        seasonId,
+        firstName,
+        lastName,
+        position,
+        height,
+        weight,
+        age,
+        state,
+        club,
+        pace,
+        defending,
+        marking,
+        kicking,
+        agility,
+        strength,
+        endurance,
+        vision,
+        leadership,
+        contested,
+        pressure,
+        goalAccuracy,
+        versatility,
+        overallRating
+      });
+    }
+    
+    // Sort by overall rating and assign draft ranks
+    prospects.sort((a, b) => b.overallRating - a.overallRating);
+    prospects.forEach((prospect, index) => {
+      prospect.draftRank = index + 1;
+    });
+    
+    // Insert all prospects
+    const insertedProspects = await db.insert(draftProspects).values(prospects).returning();
+    return insertedProspects;
+  }
+
+  // Draft pick methods
+  async getDraftPick(id: string): Promise<DraftPick | undefined> {
+    const [pick] = await db.select().from(draftPicks).where(eq(draftPicks.id, id));
+    return pick || undefined;
+  }
+
+  async getDraftPicksBySeasonId(seasonId: string): Promise<DraftPick[]> {
+    return await db.select().from(draftPicks)
+      .where(eq(draftPicks.seasonId, seasonId))
+      .orderBy(draftPicks.pickNumber);
+  }
+
+  async getDraftPicksByTeamId(seasonId: string, teamId: string): Promise<DraftPick[]> {
+    return await db.select().from(draftPicks)
+      .where(and(eq(draftPicks.seasonId, seasonId), eq(draftPicks.currentOwner, teamId)))
+      .orderBy(draftPicks.pickNumber);
+  }
+
+  async createDraftPick(pick: InsertDraftPick): Promise<DraftPick> {
+    const [newPick] = await db.insert(draftPicks).values(pick).returning();
+    return newPick;
+  }
+
+  async updateDraftPick(id: string, pick: Partial<InsertDraftPick>): Promise<DraftPick> {
+    const [updatedPick] = await db.update(draftPicks).set(pick).where(eq(draftPicks.id, id)).returning();
+    return updatedPick;
+  }
+
+  async generateDraftOrder(seasonId: string, rounds: number = 6): Promise<DraftPick[]> {
+    // Get ladder positions for the season to determine draft order
+    const ladder = await this.getLadderBySeasonId(seasonId);
+    
+    if (ladder.length === 0) {
+      throw new Error('No teams found for season - cannot generate draft order');
+    }
+    
+    // Reverse order for draft (worst team picks first)
+    const draftOrder = [...ladder].reverse();
+    
+    const picks: InsertDraftPick[] = [];
+    let pickNumber = 1;
+    
+    for (let round = 1; round <= rounds; round++) {
+      for (const team of draftOrder) {
+        picks.push({
+          seasonId,
+          round,
+          pickNumber,
+          originalTeamId: team.teamId,
+          currentOwner: team.teamId
+        });
+        pickNumber++;
+      }
+    }
+    
+    // Insert all picks
+    const insertedPicks = await db.insert(draftPicks).values(picks).returning();
+    return insertedPicks;
+  }
+
+  // Draft selection
+  async makeDraftSelection(pickId: string, prospectId: string): Promise<{ pick: DraftPick; prospect: DraftProspect; player: Player }> {
+    const pick = await this.getDraftPick(pickId);
+    const prospect = await this.getDraftProspect(prospectId);
+    
+    if (!pick) throw new Error('Draft pick not found');
+    if (!prospect) throw new Error('Draft prospect not found');
+    if (pick.isUsed) throw new Error('Draft pick already used');
+    if (prospect.isDrafted) throw new Error('Prospect already drafted');
+    
+    // Create player from prospect with rookie salary
+    const rookieSalary = 80000 + Math.floor(Math.random() * 40000); // $80k-$120k for rookies
+    
+    const player = await this.createPlayer({
+      firstName: prospect.firstName,
+      lastName: prospect.lastName,
+      position: prospect.position,
+      height: prospect.height,
+      weight: prospect.weight,
+      age: prospect.age,
+      teamId: pick.currentOwner,
+      pace: prospect.pace,
+      defending: prospect.defending,
+      marking: prospect.marking,
+      kicking: prospect.kicking,
+      agility: prospect.agility,
+      strength: prospect.strength,
+      endurance: prospect.endurance,
+      vision: prospect.vision,
+      leadership: prospect.leadership,
+      contested: prospect.contested,
+      pressure: prospect.pressure,
+      goalAccuracy: prospect.goalAccuracy,
+      versatility: prospect.versatility,
+      salary: rookieSalary,
+      contractYears: 2, // 2-year rookie contract
+      experience: 0
+    });
+    
+    // Update pick as used
+    const updatedPick = await this.updateDraftPick(pickId, {
+      isUsed: true,
+      selectedProspectId: prospectId
+    });
+    
+    // Update prospect as drafted
+    const updatedProspect = await this.updateDraftProspect(prospectId, {
+      isDrafted: true,
+      draftedBy: pick.currentOwner,
+      draftRound: pick.round,
+      draftPick: pick.pickNumber
+    });
+    
+    return {
+      pick: updatedPick,
+      prospect: updatedProspect,
+      player
+    };
+  }
+
+  // Trade methods
+  async getTrade(id: string): Promise<Trade | undefined> {
+    const [trade] = await db.select().from(trades).where(eq(trades.id, id));
+    return trade || undefined;
+  }
+
+  async getTradesBySeasonId(seasonId: string): Promise<TradeWithItems[]> {
+    const seasonTrades = await db.select().from(trades)
+      .where(eq(trades.seasonId, seasonId))
+      .orderBy(desc(trades.proposedAt));
+    
+    const tradesWithItems: TradeWithItems[] = [];
+    for (const trade of seasonTrades) {
+      const proposingTeam = await this.getTeam(trade.proposingTeamId);
+      const receivingTeam = await this.getTeam(trade.receivingTeamId);
+      
+      if (!proposingTeam || !receivingTeam) continue;
+      
+      const items = await db.select().from(tradeItems)
+        .where(eq(tradeItems.tradeId, trade.id));
+      
+      const itemsWithDetails = [];
+      for (const item of items) {
+        const itemWithDetails: any = { ...item };
+        
+        if (item.playerId) {
+          itemWithDetails.player = await this.getPlayer(item.playerId);
+        }
+        if (item.draftPickId) {
+          itemWithDetails.draftPick = await this.getDraftPick(item.draftPickId);
+        }
+        
+        itemsWithDetails.push(itemWithDetails);
+      }
+      
+      tradesWithItems.push({
+        ...trade,
+        proposingTeam,
+        receivingTeam,
+        items: itemsWithDetails
+      });
+    }
+    
+    return tradesWithItems;
+  }
+
+  async createTrade(trade: InsertTrade): Promise<Trade> {
+    const [newTrade] = await db.insert(trades).values(trade).returning();
+    return newTrade;
+  }
+
+  async updateTrade(id: string, trade: Partial<InsertTrade>): Promise<Trade> {
+    const [updatedTrade] = await db.update(trades).set(trade).where(eq(trades.id, id)).returning();
+    return updatedTrade;
+  }
+
+  async createTradeItem(item: InsertTradeItem): Promise<TradeItem> {
+    const [newItem] = await db.insert(tradeItems).values(item).returning();
+    return newItem;
+  }
+
+  async processTrade(tradeId: string): Promise<Trade> {
+    const trade = await this.getTrade(tradeId);
+    if (!trade) throw new Error('Trade not found');
+    if (trade.status !== 'accepted') throw new Error('Trade not accepted');
+    
+    const items = await db.select().from(tradeItems)
+      .where(eq(tradeItems.tradeId, tradeId));
+    
+    // Process each trade item
+    for (const item of items) {
+      if (item.itemType === 'player' && item.playerId) {
+        // Transfer player to new team
+        await this.updatePlayer(item.playerId, {
+          teamId: item.toTeamId
+        });
+      } else if (item.itemType === 'draft_pick' && item.draftPickId) {
+        // Transfer draft pick ownership
+        await this.updateDraftPick(item.draftPickId, {
+          currentOwner: item.toTeamId,
+          tradedFor: `Trade with ${trade.proposingTeamId}`
+        });
+      }
+    }
+    
+    // Mark trade as completed
+    const updatedTrade = await this.updateTrade(tradeId, {
+      status: 'completed'
+    });
+    
+    return updatedTrade;
+  }
+
+  async deleteTrade(id: string): Promise<void> {
+    // First delete all associated trade items
+    await db.delete(tradeItems).where(eq(tradeItems.tradeId, id));
+    // Then delete the trade itself
+    await db.delete(trades).where(eq(trades.id, id));
+  }
+
+  async validateTrade(tradeId: string): Promise<{
+    isValid: boolean;
+    errors: string[];
+    warnings: string[];
+    salaryCapImpact: {
+      proposingTeam: { before: number; after: number; available: number };
+      receivingTeam: { before: number; after: number; available: number };
+    };
+  }> {
+    const trade = await this.getTrade(tradeId);
+    if (!trade) throw new Error('Trade not found');
+
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    
+    // Get trade items
+    const items = await db.select().from(tradeItems)
+      .where(eq(tradeItems.tradeId, tradeId));
+
+    // Check if trade is within deadline
+    const withinDeadline = await this.isWithinTradeDeadline(trade.seasonId);
+    if (!withinDeadline) {
+      errors.push('Trade deadline has passed for this season');
+    }
+
+    // Calculate salary cap impact for both teams
+    const proposingTeamPlayers = await this.getPlayersByTeamId(trade.proposingTeamId);
+    const receivingTeamPlayers = await this.getPlayersByTeamId(trade.receivingTeamId);
+    
+    const proposingTeamBeforeSalary = proposingTeamPlayers.reduce((sum, p) => sum + p.salary, 0);
+    const receivingTeamBeforeSalary = receivingTeamPlayers.reduce((sum, p) => sum + p.salary, 0);
+    
+    // Calculate salary changes from trade
+    let proposingTeamSalaryChange = 0;
+    let receivingTeamSalaryChange = 0;
+    let proposingTeamRosterChange = 0;
+    let receivingTeamRosterChange = 0;
+    
+    for (const item of items) {
+      if (item.itemType === 'player' && item.playerId) {
+        const player = await this.getPlayer(item.playerId);
+        if (player) {
+          if (item.fromTeamId === trade.proposingTeamId) {
+            // Proposing team loses player
+            proposingTeamSalaryChange -= player.salary;
+            proposingTeamRosterChange -= 1;
+            // Receiving team gains player
+            receivingTeamSalaryChange += player.salary;
+            receivingTeamRosterChange += 1;
+          } else if (item.fromTeamId === trade.receivingTeamId) {
+            // Receiving team loses player
+            receivingTeamSalaryChange -= player.salary;
+            receivingTeamRosterChange -= 1;
+            // Proposing team gains player
+            proposingTeamSalaryChange += player.salary;
+            proposingTeamRosterChange += 1;
+          }
+        }
+      }
+    }
+
+    const proposingTeamAfterSalary = proposingTeamBeforeSalary + proposingTeamSalaryChange;
+    const receivingTeamAfterSalary = receivingTeamBeforeSalary + receivingTeamSalaryChange;
+    
+    // Check salary cap violations
+    const SALARY_CAP = 13000000; // $13 million
+    if (proposingTeamAfterSalary > SALARY_CAP) {
+      errors.push(`Proposing team would exceed salary cap by $${(proposingTeamAfterSalary - SALARY_CAP).toLocaleString()}`);
+    }
+    if (receivingTeamAfterSalary > SALARY_CAP) {
+      errors.push(`Receiving team would exceed salary cap by $${(receivingTeamAfterSalary - SALARY_CAP).toLocaleString()}`);
+    }
+
+    // Check roster limits (44 players max)
+    const proposingTeamAfterRoster = proposingTeamPlayers.length + proposingTeamRosterChange;
+    const receivingTeamAfterRoster = receivingTeamPlayers.length + receivingTeamRosterChange;
+    
+    if (proposingTeamAfterRoster > 44) {
+      errors.push(`Proposing team would exceed roster limit (${proposingTeamAfterRoster}/44 players)`);
+    }
+    if (receivingTeamAfterRoster > 44) {
+      errors.push(`Receiving team would exceed roster limit (${receivingTeamAfterRoster}/44 players)`);
+    }
+    
+    if (proposingTeamAfterRoster < 35) {
+      warnings.push(`Proposing team would have fewer than minimum players (${proposingTeamAfterRoster}/35)`);
+    }
+    if (receivingTeamAfterRoster < 35) {
+      warnings.push(`Receiving team would have fewer than minimum players (${receivingTeamAfterRoster}/35)`);
+    }
+
+    // Validate pick ownership
+    for (const item of items) {
+      if (item.itemType === 'draft_pick' && item.draftPickId) {
+        const pick = await this.getDraftPick(item.draftPickId);
+        if (!pick) {
+          errors.push('Draft pick not found');
+        } else if (pick.currentOwner !== item.fromTeamId) {
+          errors.push('Team does not own this draft pick');
+        } else if (pick.isUsed) {
+          errors.push('Draft pick has already been used');
+        }
+      }
+    }
+
+    return {
+      isValid: errors.length === 0,
+      errors,
+      warnings,
+      salaryCapImpact: {
+        proposingTeam: {
+          before: proposingTeamBeforeSalary,
+          after: proposingTeamAfterSalary,
+          available: SALARY_CAP - proposingTeamAfterSalary
+        },
+        receivingTeam: {
+          before: receivingTeamBeforeSalary,
+          after: receivingTeamAfterSalary,
+          available: SALARY_CAP - receivingTeamAfterSalary
+        }
+      }
+    };
+  }
+
+  async getTeamTradeableAssets(teamId: string, seasonId: string): Promise<{
+    players: Player[];
+    draftPicks: DraftPick[];
+    salaryCap: { used: number; available: number; total: number };
+    rosterCount: number;
+  }> {
+    // Get all players for the team
+    const teamPlayers = await this.getPlayersByTeamId(teamId);
+    
+    // Get all draft picks owned by the team for current and future seasons
+    const teamPicks = await db.select().from(draftPicks)
+      .where(and(
+        eq(draftPicks.currentOwner, teamId),
+        eq(draftPicks.isUsed, false)
+      ))
+      .orderBy(draftPicks.pickNumber);
+    
+    // Calculate salary cap usage
+    const totalSalary = teamPlayers.reduce((sum, player) => sum + player.salary, 0);
+    const SALARY_CAP = 13000000;
+    
+    return {
+      players: teamPlayers,
+      draftPicks: teamPicks,
+      salaryCap: {
+        used: totalSalary,
+        available: SALARY_CAP - totalSalary,
+        total: SALARY_CAP
+      },
+      rosterCount: teamPlayers.length
+    };
+  }
+
+  async calculatePickValue(pick: DraftPick): Promise<number> {
+    // AFL pick value calculation based on pick number and round
+    // First round picks are significantly more valuable
+    const baseValue = Math.max(1000 - (pick.pickNumber * 10), 100);
+    
+    // Round multipliers (first round is most valuable)
+    const roundMultipliers = [2.0, 1.5, 1.2, 1.0, 0.8, 0.6];
+    const multiplier = roundMultipliers[pick.round - 1] || 0.5;
+    
+    return Math.round(baseValue * multiplier);
+  }
+
+  async isWithinTradeDeadline(seasonId: string): Promise<boolean> {
+    const season = await this.getSeason(seasonId);
+    if (!season || season.currentRound === null) return false;
+    
+    // AFL trade deadline is typically after Round 13 during the season
+    // During off-season, trading is generally open
+    if (season.currentRound <= 13) {
+      return true; // Within season trading period
+    }
+    
+    // Check if it's off-season (could implement more complex logic here)
+    return season.currentRound >= 23; // After finals, off-season trading
   }
 }
 
