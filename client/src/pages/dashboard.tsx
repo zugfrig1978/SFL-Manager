@@ -76,9 +76,12 @@ export default function Dashboard() {
   const weather = calendar?.calendar?.weather || {
     condition: 'Partly Cloudy',
     temperature: 18,
-    wind: 'Light',
-    icon: Cloud
+    wind: 'Light'
   };
+  
+  // Use appropriate weather icon based on condition
+  const WeatherIcon = weather.condition?.includes('Rain') ? CloudRain : 
+                     weather.condition?.includes('Sun') ? Sun : Cloud;
 
   if (isLoading) {
     return (
@@ -162,7 +165,7 @@ export default function Dashboard() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center space-x-2">
-                  <weather.icon className="w-5 h-5" />
+                  <WeatherIcon className="w-5 h-5" />
                   <span>Weather</span>
                 </CardTitle>
               </CardHeader>

@@ -19,7 +19,7 @@ export default function Fixtures() {
 
   // Fetch fixtures data
   const { data: fixtures = [], isLoading: fixturesLoading } = useQuery({
-    queryKey: ['/api/fixtures', gameState.season?.id],
+    queryKey: ['/api/fixtures', { seasonId: gameState.season?.id }],
     enabled: !!gameState.season?.id,
   });
 
@@ -125,9 +125,9 @@ export default function Fixtures() {
                               </div>
                             </div>
                             <div className="flex items-center space-x-2">
-                              <span className="font-medium">Home Team</span>
+                              <span className="font-medium">{fixture.homeTeam?.nickname || 'Home Team'}</span>
                               <span className="text-muted-foreground">vs</span>
-                              <span className="font-medium">Away Team</span>
+                              <span className="font-medium">{fixture.awayTeam?.nickname || 'Away Team'}</span>
                             </div>
                           </div>
                           <Button size="sm" data-testid={`button-simulate-${index}`}>
@@ -168,11 +168,11 @@ export default function Fixtures() {
                               </div>
                             </div>
                             <div className="flex items-center space-x-2">
-                              <span className="font-medium">Home Team</span>
+                              <span className="font-medium">{result.homeTeam?.nickname || 'Home Team'}</span>
                               <Badge variant="outline">{result.homeScore || 0}</Badge>
                               <span className="text-muted-foreground">-</span>
                               <Badge variant="outline">{result.awayScore || 0}</Badge>
-                              <span className="font-medium">Away Team</span>
+                              <span className="font-medium">{result.awayTeam?.nickname || 'Away Team'}</span>
                             </div>
                           </div>
                           <Button variant="outline" size="sm" data-testid={`button-view-result-${index}`}>

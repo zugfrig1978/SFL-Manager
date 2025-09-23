@@ -28,7 +28,7 @@ export default function Contracts() {
 
   // Fetch squad data for contract information
   const { data: players = [], isLoading: playersLoading } = useQuery({
-    queryKey: ['/api/players', { teamId: gameState.userTeam?.id }],
+    queryKey: ['/api/teams', gameState.userTeam?.id, 'players'],
     enabled: !!gameState.userTeam?.id,
   });
 

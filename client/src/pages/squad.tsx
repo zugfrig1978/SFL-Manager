@@ -18,7 +18,7 @@ export default function Squad() {
 
   // Fetch squad data
   const { data: players = [], isLoading: playersLoading } = useQuery({
-    queryKey: ['/api/players', gameState.userTeam?.id],
+    queryKey: ['/api/teams', gameState.userTeam?.id, 'players'],
     enabled: !!gameState.userTeam?.id,
   });
 

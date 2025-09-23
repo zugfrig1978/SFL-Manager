@@ -129,20 +129,13 @@ const DEFAULT_USER_ID = 'demo-user-123';
 
 // Helper to get userId with fallback for testing
 async function getUserId(req: any): Promise<string | null> {
+  // Force demo user for testing to prevent user ID mismatches
+  if (process.env.NODE_ENV !== 'production') {
+    return DEFAULT_USER_ID;
+  }
+  
   const userId = req.query?.userId || req.headers?.['x-user-id'] || req.cookies?.userId;
   if (userId) return userId as string;
-  
-  // Fallback to demo user for testing/development
-  if (process.env.NODE_ENV !== 'production') {
-    let user = await storage.getUserByUsername('demo-user');
-    if (!user) {
-      user = await storage.createUser({
-        username: 'demo-user',
-        password: 'password123'
-      });
-    }
-    return user.id;
-  }
   
   return null;
 }
@@ -160,7 +153,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const teams = await storage.getTeamsByUserId(userId);
       console.log(`GET /api/teams - found ${teams.length} teams for userId ${userId}`);
-      res.json(teams);
+      
+      // Include squad size for each team to eliminate hooks in loops
+      const teamsWithSquadSize = await Promise.all(
+        teams.map(async (team) => {
+          const players = await storage.getPlayersByTeamId(team.id);
+          return { ...team, squadSize: players.length };
+        })
+      );
+      
+      res.json(teamsWithSquadSize);
     } catch (error) {
       console.error("Error fetching teams:", error);
       res.status(500).json({ message: "Failed to fetch teams" });
@@ -245,6 +247,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/players", async (req, res) => {
     try {
       const teamId = req.query.teamId as string;
+      if (!teamId) {
+        return res.status(400).json({ message: "Team ID required" });
+      }
+      
+      const players = await storage.getPlayersByTeamId(teamId);
+      res.json(players);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch players" });
+    }
+  });
+
+  // Team-specific players route (avoids conflict with individual player lookup)
+  app.get("/api/teams/:teamId/players", async (req, res) => {
+    try {
+      const teamId = req.params.teamId;
       if (!teamId) {
         return res.status(400).json({ message: "Team ID required" });
       }
@@ -357,8 +374,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const fixtures = await storage.getFixturesByRound(seasonId, round);
         res.json(fixtures);
       } else {
-        const fixtures = await storage.getFixturesBySeasonId(seasonId);
-        res.json(fixtures);
+        // Get all fixtures with team data for list view
+        const allFixtures = [];
+        for (let r = 1; r <= 22; r++) {
+          const roundFixtures = await storage.getFixturesByRound(seasonId, r);
+          allFixtures.push(...roundFixtures);
+        }
+        res.json(allFixtures);
       }
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch fixtures" });

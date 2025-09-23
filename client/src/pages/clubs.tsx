@@ -15,6 +15,7 @@ import {
   DollarSign,
   Menu
 } from 'lucide-react';
+import { Link } from 'wouter';
 
 export default function Clubs() {
   const [selectedTeam, setSelectedTeam] = useState<string | null>(null);
@@ -36,6 +37,7 @@ export default function Clubs() {
     queryKey: ['/api/seasons', activeSeason?.id, 'ladder'],
     enabled: !!activeSeason?.id
   });
+
 
   if (teamsLoading) {
     return (
@@ -155,7 +157,7 @@ export default function Clubs() {
                       <div className="flex items-center space-x-2">
                         <Users className="w-4 h-4 text-muted-foreground" />
                         <span className="text-muted-foreground">Squad Size:</span>
-                        <span className="font-medium">{team.players?.length || 0}/44</span>
+                        <span className="font-medium">{team.squadSize || 0}/44</span>
                       </div>
 
                       <div className="flex items-center space-x-2">
@@ -186,15 +188,17 @@ export default function Clubs() {
 
                     {/* Quick Actions */}
                     <div className="pt-2 flex space-x-2">
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
-                        className="flex-1"
-                        data-testid={`button-view-squad-${team.id}`}
-                      >
-                        <Users className="w-4 h-4 mr-1" />
-                        Squad
-                      </Button>
+                      <Link href={`/squad`}>
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          className="flex-1"
+                          data-testid={`button-view-squad-${team.id}`}
+                        >
+                          <Users className="w-4 h-4 mr-1" />
+                          Squad
+                        </Button>
+                      </Link>
                       <Button 
                         variant="outline" 
                         size="sm" 
