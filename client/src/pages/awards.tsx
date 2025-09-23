@@ -52,9 +52,9 @@ export default function Awards() {
     enabled: !!(activeSeason as any)?.id
   });
 
-  // Fetch Brownlow winner
-  const { data: brownlowData, isLoading: brownlowLoading } = useQuery({
-    queryKey: ['/api/seasons', (activeSeason as any)?.id, 'awards/brownlow'],
+  // Fetch Sherrin winner
+  const { data: sherrinData, isLoading: sherrinLoading } = useQuery({
+    queryKey: ['/api/seasons', (activeSeason as any)?.id, 'awards/sherrin'],
     enabled: !!(activeSeason as any)?.id
   });
 
@@ -70,14 +70,14 @@ export default function Awards() {
     enabled: !!(activeSeason as any)?.id
   });
 
-  // Fetch All-Australian team
-  const { data: allAustralianData, isLoading: allAustralianLoading } = useQuery({
-    queryKey: ['/api/seasons', (activeSeason as any)?.id, 'awards/all-australian'],
+  // Fetch All-SFL team
+  const { data: allSFLData, isLoading: allSFLLoading } = useQuery({
+    queryKey: ['/api/seasons', (activeSeason as any)?.id, 'awards/all-sfl'],
     enabled: !!(activeSeason as any)?.id
   });
 
   const isLoading = gameStateLoading || awardsLoading || seasonAwardsLoading || 
-                    brownlowLoading || colemanLoading || risingStarLoading || allAustralianLoading;
+                    sherrinLoading || colemanLoading || risingStarLoading || allSFLLoading;
 
   if (isLoading) {
     return (
@@ -128,29 +128,29 @@ export default function Awards() {
     }
   };
 
-  const BrownlowMedalCard = () => {
-    const winner = (brownlowData as any)?.winner;
+  const SherrinMedalCard = () => {
+    const winner = (sherrinData as any)?.winner;
     
     return (
       <Card className="overflow-hidden">
         <CardHeader className="bg-gradient-to-r from-yellow-400 to-yellow-600 text-white">
           <CardTitle className="flex items-center space-x-2">
             <Crown className="w-6 h-6" />
-            <span>Brownlow Medal</span>
+            <span>Sherrin Medal</span>
           </CardTitle>
-          <p className="text-white/90">Best and Fairest Player</p>
+          <p className="text-white/90">Best and Fairest Player (3-2-1 Voting)</p>
         </CardHeader>
         <CardContent className="p-6">
           {winner ? (
             <div className="space-y-4">
               <div className="text-center">
-                <h3 className="text-2xl font-bold" data-testid="brownlow-winner-name">
+                <h3 className="text-2xl font-bold" data-testid="sherrin-winner-name">
                   {winner.firstName} {winner.lastName}
                 </h3>
-                <p className="text-muted-foreground" data-testid="brownlow-winner-team">
+                <p className="text-muted-foreground" data-testid="sherrin-winner-team">
                   {winner.team?.location} {winner.team?.nickname}
                 </p>
-                <div className="text-3xl font-bold text-yellow-600 mt-2" data-testid="brownlow-winner-votes">
+                <div className="text-3xl font-bold text-yellow-600 mt-2" data-testid="sherrin-winner-votes">
                   {winner.totalVotes || winner.seasonStats?.brownlowVotes || 0} votes
                 </div>
               </div>
@@ -332,7 +332,7 @@ export default function Awards() {
       <CardHeader className="bg-gradient-to-r from-green-400 to-green-600 text-white">
         <CardTitle className="flex items-center space-x-2">
           <Users className="w-6 h-6" />
-          <span>All-Australian Team</span>
+          <span>All-SFL Team</span>
         </CardTitle>
         <p className="text-white/90">Best Players by Position</p>
       </CardHeader>
@@ -368,9 +368,9 @@ export default function Awards() {
       <CardHeader className="bg-gradient-to-r from-purple-400 to-purple-600 text-white">
         <CardTitle className="flex items-center space-x-2">
           <Award className="w-6 h-6" />
-          <span>Club Best & Fairest</span>
+          <span>Club Champion Awards</span>
         </CardTitle>
-        <p className="text-white/90">Best Player from Each Club</p>
+        <p className="text-white/90">Best Player from Each of the 12 Clubs</p>
       </CardHeader>
       <CardContent className="p-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -392,8 +392,8 @@ export default function Awards() {
 
   const awards = [
     {
-      id: 'brownlow',
-      name: 'Brownlow Medal',
+      id: 'sherrin',
+      name: 'Sherrin Medal',
       description: 'Best and Fairest Player',
       icon: Crown,
       data: (brownlowData as any)?.winner,
@@ -419,8 +419,8 @@ export default function Awards() {
       color: 'from-blue-400 to-blue-600'
     },
     {
-      id: 'all_australian',
-      name: 'All-Australian Team',
+      id: 'all_sfl',
+      name: 'All-SFL Team',
       description: 'Best Players by Position',
       icon: Users,
       data: allAustralianData,
@@ -498,24 +498,24 @@ export default function Awards() {
           <Tabs defaultValue="overview" className="w-full">
             <TabsList className="grid w-full grid-cols-6">
               <TabsTrigger value="overview" data-testid="tab-overview">Overview</TabsTrigger>
-              <TabsTrigger value="brownlow" data-testid="tab-brownlow">Brownlow</TabsTrigger>
+              <TabsTrigger value="sherrin" data-testid="tab-sherrin">Sherrin</TabsTrigger>
               <TabsTrigger value="coleman" data-testid="tab-coleman">Coleman</TabsTrigger>
               <TabsTrigger value="rising-star" data-testid="tab-rising-star">Rising Star</TabsTrigger>
-              <TabsTrigger value="all-australian" data-testid="tab-all-australian">All-Australian</TabsTrigger>
+              <TabsTrigger value="all-sfl" data-testid="tab-all-sfl">All-SFL</TabsTrigger>
               <TabsTrigger value="club-awards" data-testid="tab-club-awards">Club Awards</TabsTrigger>
             </TabsList>
 
             <TabsContent value="overview" className="space-y-6">
               <div className="grid lg:grid-cols-2 gap-6">
-                <BrownlowMedalCard />
+                <SherrinMedalCard />
                 <ColemanMedalCard />
                 <RisingStarCard />
                 <AllAustralianCard />
               </div>
             </TabsContent>
 
-            <TabsContent value="brownlow">
-              <BrownlowMedalCard />
+            <TabsContent value="sherrin">
+              <SherrinMedalCard />
             </TabsContent>
 
             <TabsContent value="coleman">

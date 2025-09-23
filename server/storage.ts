@@ -790,8 +790,8 @@ export class DatabaseStorage implements IStorage {
   async initializeStandardAwards(): Promise<Award[]> {
     const standardAwards = [
       {
-        name: 'Brownlow Medal',
-        description: 'Best and fairest player as voted by umpires',
+        name: 'Sherrin Medal',
+        description: 'Best and fairest player in the league - 3-2-1 voting system',
         category: 'individual'
       },
       {
@@ -805,17 +805,17 @@ export class DatabaseStorage implements IStorage {
         category: 'individual'
       },
       {
-        name: 'Club Best & Fairest',
+        name: 'Club Champion Awards',
         description: 'Best player for each individual club',
         category: 'club'
       },
       {
-        name: 'Norm Smith Medal',
+        name: 'Ross Faulker Medal',
         description: 'Best player in the Grand Final',
         category: 'individual'
       },
       {
-        name: 'All-Australian Team',
+        name: 'All-SFL Team',
         description: 'Best players by position across the league',
         category: 'team'
       }

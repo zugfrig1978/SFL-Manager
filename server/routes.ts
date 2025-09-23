@@ -915,7 +915,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Calculate Brownlow Medal winner
+  // Calculate Sherrin Medal winner (SFL custom award)
+  app.get('/api/seasons/:seasonId/awards/sherrin', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const winner = await storage.calculateBrownlowWinner(seasonId);
+      res.status(200).json({ winner });
+    } catch (error) {
+      console.error('Calculate Sherrin error:', error);
+      res.status(500).json({ message: 'Failed to calculate Sherrin winner' });
+    }
+  });
+
+  // Calculate Brownlow Medal winner (legacy endpoint)
   app.get('/api/seasons/:seasonId/awards/brownlow', async (req, res) => {
     try {
       const { seasonId } = req.params;
@@ -951,7 +963,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Calculate Club Best & Fairest
+  // Calculate Club Champion (SFL custom award)
+  app.get('/api/seasons/:seasonId/teams/:teamId/awards/club-champion', async (req, res) => {
+    try {
+      const { seasonId, teamId } = req.params;
+      const winner = await storage.calculateClubBestAndFairest(seasonId, teamId);
+      res.status(200).json({ winner });
+    } catch (error) {
+      console.error('Calculate Club Champion error:', error);
+      res.status(500).json({ message: 'Failed to calculate Club Champion' });
+    }
+  });
+
+  // Calculate Club Best & Fairest (legacy endpoint)
   app.get('/api/seasons/:seasonId/teams/:teamId/awards/best-fairest', async (req, res) => {
     try {
       const { seasonId, teamId } = req.params;
@@ -963,7 +987,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Calculate All-Australian Team
+  // Calculate All-SFL Team (SFL custom award)
+  app.get('/api/seasons/:seasonId/awards/all-sfl', async (req, res) => {
+    try {
+      const { seasonId } = req.params;
+      const team = await storage.calculateAllAustralianTeam(seasonId);
+      res.status(200).json({ team });
+    } catch (error) {
+      console.error('Calculate All-SFL error:', error);
+      res.status(500).json({ message: 'Failed to calculate All-SFL team' });
+    }
+  });
+
+  // Calculate All-Australian Team (legacy endpoint)
   app.get('/api/seasons/:seasonId/awards/all-australian', async (req, res) => {
     try {
       const { seasonId } = req.params;
