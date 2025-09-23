@@ -196,6 +196,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const teamData = { ...validatedData, userId: user.id };
       const team = await storage.createTeam(teamData);
       
+      // Check if user already has an active season, if not create one
+      const existingSeason = await storage.getActiveSeasonByUserId(user.id);
+      if (!existingSeason) {
+        console.log('Creating new season for user after team creation');
+        const newSeason = await storage.createSeason({
+          year: 2026,
+          currentRound: 1,
+          currentDate: new Date('2026-03-15'),
+          isActive: true,
+          userId: user.id
+        });
+        console.log('Season created:', newSeason.id);
+      }
+      
       // Generate a full 44-player squad for the team
       const squadData = generateSquad(team.id);
       
@@ -417,15 +431,57 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Team generation endpoint for creating AI teams and user team with full squad
   app.post("/api/generate-teams", async (req, res) => {
     try {
-      const { userTeam } = req.body;
+      const { userTeam, userId } = req.body;
+      console.log('POST /api/generate-teams - received userId:', userId);
+      console.log('POST /api/generate-teams - received userTeam:', userTeam);
       
-      // Ensure user exists for development - create default user if needed
-      let user = await storage.getUserByUsername('demo-user');
+      if (!userId) {
+        return res.status(400).json({ message: "User ID required" });
+      }
+      
+      // Use the provided userId directly instead of creating a different demo user
+      let user = await storage.getUser(userId);
       if (!user) {
+        // If user doesn't exist, create with a unique username based on userId
         user = await storage.createUser({
-          username: 'demo-user',
+          id: userId,
+          username: `demo-user-${userId.slice(-8)}`, // Use last 8 chars of userId for uniqueness
           password: 'password123'
         });
+        console.log('Created new user:', user.id, 'with username:', user.username);
+      } else {
+        console.log('Using existing user:', user.id, 'with username:', user.username);
+      }
+      
+      // CRITICAL FIX: Clear existing teams first to prevent duplication
+      const existingTeams = await storage.getTeamsByUserId(user.id);
+      if (existingTeams.length > 0) {
+        console.log(`Clearing ${existingTeams.length} existing teams for user ${user.id}`);
+        
+        // First get and delete all fixtures that reference these teams
+        const activeSeasons = await storage.getActiveSeasonByUserId(user.id);
+        if (activeSeasons) {
+          const fixtures = await storage.getFixturesBySeasonId(activeSeasons.id);
+          console.log(`Deleting ${fixtures.length} fixtures for season ${activeSeasons.id}`);
+          for (const fixture of fixtures) {
+            await storage.deleteFixture(fixture.id);
+          }
+        }
+        
+        // Then delete players (foreign key constraint)
+        for (const team of existingTeams) {
+          const players = await storage.getPlayersByTeamId(team.id);
+          for (const player of players) {
+            await storage.deletePlayer(player.id);
+          }
+        }
+        
+        // Finally delete teams
+        for (const team of existingTeams) {
+          await storage.deleteTeam(team.id);
+        }
+        
+        console.log(`Successfully cleared all existing data for user ${user.id}`);
       }
       
       // Create AI teams (predefined teams from spec)
@@ -445,12 +501,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const createdTeams = [];
 
-      // Create user team
-      const userTeamData = await storage.createTeam({
+      // Create user team - ensure colors array is properly set
+      const processedUserTeam = {
         ...userTeam,
+        colors: userTeam.colors || [], // Keep colors as array for database
         isUserTeam: true,
         userId: user.id
-      });
+      };
+      
+      console.log('Creating user team with processed data:', processedUserTeam);
+      const userTeamData = await storage.createTeam(processedUserTeam);
       createdTeams.push(userTeamData);
 
       // Create AI teams
@@ -1331,6 +1391,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error('Reject trade error:', error);
       const message = error instanceof Error ? error.message : 'Failed to reject trade';
       res.status(500).json({ message });
+    }
+  });
+
+  // GAME CALENDAR ENDPOINTS
+
+  // Advance game day
+  app.post('/api/game/advance-day', async (req, res) => {
+    try {
+      const { userId } = req.query;
+      if (!userId) {
+        return res.status(400).json({ message: 'userId is required' });
+      }
+
+      const result = await storage.advanceGameDay(userId as string);
+      res.status(200).json({ 
+        message: 'Day advanced successfully',
+        currentDate: result.currentDate,
+        currentRound: result.currentRound,
+        seasonPhase: result.seasonPhase,
+        weather: result.weather
+      });
+    } catch (error) {
+      console.error('Advance day error:', error);
+      const message = error instanceof Error ? error.message : 'Failed to advance day';
+      res.status(500).json({ message });
+    }
+  });
+
+  // Get current game calendar info
+  app.get('/api/game/calendar', async (req, res) => {
+    try {
+      const { userId } = req.query;
+      if (!userId) {
+        return res.status(400).json({ message: 'userId is required' });
+      }
+
+      const calendar = await storage.getGameCalendar(userId as string);
+      res.status(200).json({ calendar });
+    } catch (error) {
+      console.error('Get calendar error:', error);
+      const message = error instanceof Error ? error.message : 'Failed to get game calendar';
+      res.status(500).json({ message });
+    }
+  });
+
+  // Get all teams (for clubs page)
+  app.get('/api/teams/all', async (req, res) => {
+    try {
+      const teams = await storage.getAllTeams();
+      res.status(200).json({ teams });
+    } catch (error) {
+      console.error('Get all teams error:', error);
+      res.status(500).json({ message: 'Failed to get all teams' });
     }
   });
 

@@ -98,20 +98,28 @@ export function useGameState(userId: string) {
   // Start new season
   const startNewSeason = useCallback(async (userTeamData: Partial<Team>) => {
     try {
+      console.log('useGameState: startNewSeason called with:', userTeamData);
+      console.log('useGameState: userId:', userId);
+      
       // Create new season
+      console.log('useGameState: Creating season...');
       const season = await createSeasonMutation.mutateAsync({
         year: 2026,
         userId
       });
+      console.log('useGameState: Season created:', season);
 
       // Generate all teams and players
-      await generateTeamsMutation.mutateAsync({
+      console.log('useGameState: Generating teams...');
+      const teams = await generateTeamsMutation.mutateAsync({
         userTeam: userTeamData,
         userId
       });
+      console.log('useGameState: Teams generated:', teams);
 
       return season;
     } catch (error) {
+      console.error('useGameState: Error in startNewSeason:', error);
       throw new Error('Failed to start new season');
     }
   }, [createSeasonMutation, generateTeamsMutation, userId]);

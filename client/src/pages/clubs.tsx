@@ -19,14 +19,17 @@ import {
 export default function Clubs() {
   const [selectedTeam, setSelectedTeam] = useState<string | null>(null);
 
+  // Mock user ID for demo - in real app this would come from auth
+  const MOCK_USER_ID = 'demo-user-123';
+
   // Fetch all teams
   const { data: teams, isLoading: teamsLoading } = useQuery({
-    queryKey: ['/api/teams'],
+    queryKey: ['/api/teams', { userId: MOCK_USER_ID }],
   });
 
   // Fetch current season ladder for team positions
   const { data: activeSeason } = useQuery({
-    queryKey: ['/api/seasons/active'],
+    queryKey: ['/api/seasons/active', { userId: MOCK_USER_ID }],
   });
 
   const { data: ladder } = useQuery({
@@ -45,7 +48,7 @@ export default function Clubs() {
     );
   }
 
-  const allTeams = (teams as any[]) || [];
+  const allTeams = (teams as any) || [];
   const ladderPositions = (ladder as any[]) || [];
 
   const getTeamPosition = (teamId: string) => {

@@ -16,9 +16,11 @@ export default function TeamSetup() {
 
   const handleTeamCreation = async (teamData: any) => {
     try {
+      console.log('Team creation started with data:', teamData);
       setStep('generating');
       
-      await startNewSeason({
+      console.log('Calling startNewSeason...');
+      const result = await startNewSeason({
         location: teamData.location,
         nickname: teamData.nickname,
         coach: 'You',
@@ -28,6 +30,7 @@ export default function TeamSetup() {
         emoji: teamData.emoji,
         isUserTeam: true,
       });
+      console.log('startNewSeason completed with result:', result);
 
       setStep('complete');
       
@@ -37,6 +40,7 @@ export default function TeamSetup() {
       });
 
     } catch (error) {
+      console.error('Team creation error:', error);
       toast({
         title: "Error Creating Team",
         description: "Failed to create team. Please try again.",

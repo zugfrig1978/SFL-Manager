@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useGameState } from '@/hooks/use-game-state';
 import { Sidebar } from '@/components/navigation/sidebar';
 import { MobileNav } from '@/components/navigation/mobile-nav';
@@ -31,18 +32,17 @@ export default function Dashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { gameState, isLoading } = useGameState(MOCK_USER_ID);
 
-  // Game calendar state
-  const [currentDate] = useState(new Date('2026-03-15')); // Season starts mid-March
-  const [weather] = useState({
-    condition: 'Partly Cloudy',
-    temperature: 18,
-    wind: 'Light',
-    icon: Cloud
+  // Fetch game calendar data
+  const { data: calendar, refetch: refetchCalendar } = useQuery({
+    queryKey: ['/api/game/calendar', MOCK_USER_ID],
+    queryFn: () => fetch(`/api/game/calendar?userId=${MOCK_USER_ID}`).then(res => res.json()),
+    refetchInterval: 30000, // Refetch every 30 seconds
   });
 
   // Calendar functions
-  const formatGameDate = (date: Date) => {
-    return date.toLocaleDateString('en-AU', { 
+  const formatGameDate = (date: string | Date) => {
+    const gameDate = typeof date === 'string' ? new Date(date) : date;
+    return gameDate.toLocaleDateString('en-AU', { 
       weekday: 'long', 
       year: 'numeric', 
       month: 'long', 
@@ -50,22 +50,34 @@ export default function Dashboard() {
     });
   };
 
-  const getSeasonPhase = (round: number) => {
-    if (round <= 0) return 'Pre-Season';
-    if (round <= 22) return 'Home & Away Season';
-    if (round <= 25) return 'Finals Series';
-    return 'Off-Season';
+  const advanceDay = async () => {
+    try {
+      const response = await fetch(`/api/game/advance-day?userId=${MOCK_USER_ID}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      
+      if (response.ok) {
+        refetchCalendar(); // Refresh calendar data
+        window.location.reload(); // Refresh game state
+      } else {
+        console.error('Failed to advance day');
+      }
+    } catch (error) {
+      console.error('Error advancing day:', error);
+    }
   };
 
-  const getTradeStatus = (round: number) => {
-    if (round <= 13) return { status: 'Open', color: 'text-green-600', deadline: `Round ${13 - round} remaining` };
-    if (round <= 22) return { status: 'Closed', color: 'text-red-600', deadline: 'Trade period ended' };
-    return { status: 'Open', color: 'text-green-600', deadline: 'Off-season trading' };
-  };
-
-  const advanceDay = () => {
-    // TODO: Implement day advancement logic
-    console.log('Advancing to next day...');
+  // Extract calendar data with fallbacks
+  const currentDate = calendar?.calendar?.currentDate || new Date('2026-03-15');
+  const currentRound = calendar?.calendar?.currentRound || gameState.currentRound;
+  const seasonPhase = calendar?.calendar?.seasonPhase || 'Pre-Season';
+  const tradeStatus = calendar?.calendar?.tradeStatus || { status: 'Open', color: 'text-green-600', deadline: 'Season not started' };
+  const weather = calendar?.calendar?.weather || {
+    condition: 'Partly Cloudy',
+    temperature: 18,
+    wind: 'Light',
+    icon: Cloud
   };
 
   if (isLoading) {
@@ -131,7 +143,7 @@ export default function Dashboard() {
                     {formatGameDate(currentDate)}
                   </div>
                   <div className="text-sm text-muted-foreground">
-                    {getSeasonPhase(gameState.currentRound)}
+                    {seasonPhase}
                   </div>
                   <Button 
                     size="sm" 
@@ -179,13 +191,13 @@ export default function Dashboard() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-2">
-                  <div className={`text-lg font-bold ${getTradeStatus(gameState.currentRound).color}`}>
-                    {getTradeStatus(gameState.currentRound).status}
+                  <div className={`text-lg font-bold ${tradeStatus.color}`}>
+                    {tradeStatus.status}
                   </div>
                   <div className="text-sm text-muted-foreground">
-                    {getTradeStatus(gameState.currentRound).deadline}
+                    {tradeStatus.deadline}
                   </div>
-                  {gameState.currentRound <= 13 && (
+                  {currentRound <= 13 && (
                     <div className="flex items-center text-xs text-amber-600">
                       <AlertCircle className="w-3 h-3 mr-1" />
                       Deadline approaching

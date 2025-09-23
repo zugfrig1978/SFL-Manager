@@ -38,6 +38,7 @@ export interface IStorage {
   getFixturesByRound(seasonId: string, round: number): Promise<FixtureWithTeams[]>;
   createFixture(fixture: InsertFixture): Promise<Fixture>;
   updateFixture(id: string, fixture: Partial<InsertFixture>): Promise<Fixture>;
+  deleteFixture(id: string): Promise<void>;
 
   // Ladder management
   getLadderPosition(seasonId: string, teamId: string): Promise<LadderPosition | undefined>;
@@ -298,6 +299,10 @@ export class DatabaseStorage implements IStorage {
   async updateFixture(id: string, fixture: Partial<InsertFixture>): Promise<Fixture> {
     const [updatedFixture] = await db.update(fixtures).set(fixture).where(eq(fixtures.id, id)).returning();
     return updatedFixture;
+  }
+
+  async deleteFixture(id: string): Promise<void> {
+    await db.delete(fixtures).where(eq(fixtures.id, id));
   }
 
   // Ladder methods
@@ -1483,6 +1488,167 @@ export class DatabaseStorage implements IStorage {
     
     // Check if it's off-season (could implement more complex logic here)
     return season.currentRound >= 23; // After finals, off-season trading
+  }
+
+  // GAME CALENDAR METHODS
+
+  async advanceGameDay(userId: string): Promise<{
+    currentDate: Date;
+    currentRound: number;
+    seasonPhase: string;
+    weather: any;
+  }> {
+    // Get active season for user
+    const activeSeason = await db.select().from(seasons)
+      .where(and(eq(seasons.userId, userId), eq(seasons.isActive, true)))
+      .limit(1);
+    
+    if (!activeSeason.length) {
+      throw new Error('No active season found for user');
+    }
+
+    const season = activeSeason[0];
+    const currentDate = new Date(season.currentDate || '2026-03-15');
+    
+    // Advance by one day
+    const newDate = new Date(currentDate);
+    newDate.setDate(newDate.getDate() + 1);
+    
+    // Calculate if we need to advance round (matches are typically weekly)
+    const daysSinceSeasonStart = Math.floor((newDate.getTime() - new Date('2026-03-15').getTime()) / (1000 * 60 * 60 * 24));
+    const newRound = Math.min(Math.floor(daysSinceSeasonStart / 7) + 1, 25); // Max 25 rounds including finals
+    
+    // Generate random weather
+    const weatherConditions = ['Sunny', 'Partly Cloudy', 'Overcast', 'Light Rain', 'Heavy Rain', 'Windy'];
+    const weather = {
+      condition: weatherConditions[Math.floor(Math.random() * weatherConditions.length)],
+      temperature: Math.floor(Math.random() * 20) + 10, // 10-30°C
+      wind: ['Light', 'Moderate', 'Strong'][Math.floor(Math.random() * 3)]
+    };
+    
+    // Update season with new date and round
+    await db.update(seasons)
+      .set({ 
+        currentDate: newDate,
+        currentRound: newRound
+      })
+      .where(eq(seasons.id, season.id));
+    
+    const seasonPhase = this.getSeasonPhase(newRound);
+    
+    return {
+      currentDate: newDate,
+      currentRound: newRound,
+      seasonPhase,
+      weather
+    };
+  }
+
+  async getGameCalendar(userId: string): Promise<{
+    currentDate: Date;
+    currentRound: number;
+    seasonPhase: string;
+    tradeStatus: any;
+    weather: any;
+  }> {
+    // Get active season
+    const activeSeason = await db.select().from(seasons)
+      .where(and(eq(seasons.userId, userId), eq(seasons.isActive, true)))
+      .limit(1);
+    
+    if (!activeSeason.length) {
+      throw new Error('No active season found for user');
+    }
+
+    const season = activeSeason[0];
+    const currentDate = new Date(season.currentDate || '2026-03-15');
+    const currentRound = season.currentRound || 1;
+    
+    const seasonPhase = this.getSeasonPhase(currentRound);
+    const tradeStatus = this.getTradeStatus(currentRound);
+    
+    // Generate consistent weather based on date
+    const weather = {
+      condition: 'Partly Cloudy',
+      temperature: 18,
+      wind: 'Light'
+    };
+    
+    return {
+      currentDate,
+      currentRound,
+      seasonPhase,
+      tradeStatus,
+      weather
+    };
+  }
+
+  private getSeasonPhase(round: number): string {
+    if (round <= 0) return 'Pre-Season';
+    if (round <= 22) return 'Home & Away Season';
+    if (round <= 25) return 'Finals Series';
+    return 'Off-Season';
+  }
+
+  private getTradeStatus(round: number): { status: string; color: string; deadline: string } {
+    if (round <= 13) return { 
+      status: 'Open', 
+      color: 'text-green-600', 
+      deadline: `${13 - round} rounds remaining` 
+    };
+    if (round <= 22) return { 
+      status: 'Closed', 
+      color: 'text-red-600', 
+      deadline: 'Trade period ended' 
+    };
+    return { 
+      status: 'Open', 
+      color: 'text-green-600', 
+      deadline: 'Off-season trading' 
+    };
+  }
+
+  async getAllTeams(): Promise<Team[]> {
+    const allTeams = await db.select().from(teams);
+    return allTeams;
+  }
+
+  // Enhanced timing enforcement
+  async validateTradeAccess(seasonId?: string): Promise<{ allowed: boolean; reason?: string }> {
+    if (!seasonId) {
+      return { allowed: false, reason: 'No active season' };
+    }
+    
+    const isWithinDeadline = await this.isWithinTradeDeadline(seasonId);
+    if (!isWithinDeadline) {
+      return { 
+        allowed: false, 
+        reason: 'Trade deadline has passed. Trading resumes in off-season.' 
+      };
+    }
+    
+    return { allowed: true };
+  }
+
+  async validateDraftAccess(seasonId?: string): Promise<{ allowed: boolean; reason?: string }> {
+    if (!seasonId) {
+      return { allowed: false, reason: 'No active season' };
+    }
+    
+    const season = await this.getSeason(seasonId);
+    if (!season) {
+      return { allowed: false, reason: 'Season not found' };
+    }
+    
+    // Draft typically happens in off-season (after round 25)
+    if (season.currentRound < 23) {
+      return { 
+        allowed: false, 
+        reason: 'Draft occurs during off-season after finals series.' 
+      };
+    }
+    
+    return { allowed: true };
   }
 }
 

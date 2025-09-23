@@ -79,6 +79,7 @@ export const seasons = pgTable("seasons", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   year: integer("year").notNull(),
   currentRound: integer("current_round").default(1),
+  currentDate: timestamp("current_date").default(sql`'2026-03-15'::timestamp`),
   isActive: boolean("is_active").default(true),
   userId: varchar("user_id").references(() => users.id).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
