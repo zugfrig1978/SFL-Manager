@@ -305,6 +305,15 @@ export class DatabaseStorage implements IStorage {
     await db.delete(fixtures).where(eq(fixtures.id, id));
   }
 
+  async deleteFixturesByTeamId(teamId: string): Promise<void> {
+    await db.delete(fixtures).where(
+      or(
+        eq(fixtures.homeTeamId, teamId),
+        eq(fixtures.awayTeamId, teamId)
+      )
+    );
+  }
+
   // Ladder methods
   async getLadderPosition(seasonId: string, teamId: string): Promise<LadderPosition | undefined> {
     const [position] = await db.select().from(ladderPositions)

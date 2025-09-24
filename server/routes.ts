@@ -505,12 +505,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         
         // 4. Delete fixtures that reference these teams
-        if (activeSeasons) {
-          const fixtures = await storage.getFixturesBySeasonId(activeSeasons.id);
-          console.log(`Deleting ${fixtures.length} fixtures for season ${activeSeasons.id}`);
-          for (const fixture of fixtures) {
-            await storage.deleteFixture(fixture.id);
-          }
+        for (const team of existingTeams) {
+          console.log(`Deleting fixtures for team ${team.id}`);
+          await storage.deleteFixturesByTeamId(team.id);
         }
         
         // 5. Delete players (foreign key constraint)
